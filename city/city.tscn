@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://city/city.gd" id="1_city"]
+
+[node name="City" type="Node3D"]
+script = ExtResource("1_city")
+
+[node name="Blocks" type="MeshInstance3D" parent="."]
+
+[node name="Green" type="MultiMeshInstance3D" parent="."]
+
+[node name="StreetFronts" type="MultiMeshInstance3D" parent="."]
+
+[node name="RealBuildings" type="Node3D" parent="."]

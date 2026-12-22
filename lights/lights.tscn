@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://lights/lights.gd" id="1_lights"]
+
+[node name="Lights" type="Node3D"]
+script = ExtResource("1_lights")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="Moon" type="DirectionalLight3D" parent="."]
+
+[node name="Pools" type="MultiMeshInstance3D" parent="."]
+
+[node name="Stars" type="MultiMeshInstance3D" parent="."]
+
+[node name="Rain" type="MultiMeshInstance3D" parent="."]
+
+[node name="StreetLamp" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 4)
+
+[node name="StreetLamp2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, -4)

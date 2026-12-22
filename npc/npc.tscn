@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://npc/npc.gd" id="1_npc"]
+
+[node name="NPCs" type="Node3D"]
+script = ExtResource("1_npc")
+
+[node name="RealHumans" type="Node3D" parent="."]
+
+[node name="RealAnimals" type="Node3D" parent="."]

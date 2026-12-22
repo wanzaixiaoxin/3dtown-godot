@@ -1,0 +1,9 @@
+# Godot 引擎生成物：不手工编辑、不纳入版本管理
+.godot/
+
+# 基准测试输出，避免提交机器相关的测量数据
+benchmark_result.json
+benchmark_*.json
+
+# 引擎内截图验收产物
+proof/

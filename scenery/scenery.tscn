@@ -1,0 +1,46 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenery/scenery.gd" id="1_scn"]
+[ext_resource type="Script" path="res://scenery/pond_fish.gd" id="2_fish"]
+
+[node name="Scenery" type="Node3D"]
+script = ExtResource("1_scn")
+
+[node name="Water" type="MultiMeshInstance3D" parent="."]
+
+[node name="PondBed" type="MultiMeshInstance3D" parent="."]
+
+[node name="Cylinders" type="MultiMeshInstance3D" parent="."]
+
+[node name="Roofs" type="MultiMeshInstance3D" parent="."]
+
+[node name="Boxes" type="MultiMeshInstance3D" parent="."]
+
+[node name="Foliage" type="MultiMeshInstance3D" parent="."]
+
+[node name="Boats" type="MultiMeshInstance3D" parent="."]
+
+[node name="PondFish" type="Node3D" parent="."]
+script = ExtResource("2_fish")
+
+[node name="Koi" type="MultiMeshInstance3D" parent="PondFish"]
+
+[node name="Goldfish" type="MultiMeshInstance3D" parent="PondFish"]
+
+[node name="RealProps" type="Node3D" parent="."]
+
+[node name="TreeTrunks" type="MultiMeshInstance3D" parent="."]
+
+[node name="TreeBranches" type="MultiMeshInstance3D" parent="."]
+
+[node name="LeafGreen" type="MultiMeshInstance3D" parent="."]
+cast_shadow = 0
+
+[node name="LeafDark" type="MultiMeshInstance3D" parent="."]
+cast_shadow = 0
+
+[node name="LeafAutumn" type="MultiMeshInstance3D" parent="."]
+cast_shadow = 0
+
+[node name="LeafBlossom" type="MultiMeshInstance3D" parent="."]
+cast_shadow = 0

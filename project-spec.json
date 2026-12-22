@@ -1,0 +1,50 @@
+{
+  "requiredDirs": [
+    "assets",
+    "autoload",
+    "builder",
+    "camera",
+    "city",
+    "collision",
+    "common",
+    "ground",
+    "hud",
+    "lights",
+    "main",
+    "npc",
+    "pedestrian",
+    "player",
+    "scenery",
+    "shaders",
+    "tools"
+  ],
+  "recommendedDirs": ["common", "shaders", "tools", "proof"],
+  "requiredFiles": ["project.godot"],
+  "requireImportMeta": true,
+  "scanAbsolutePaths": true,
+  "scanDanglingRefs": true,
+  "refAllowlist": [
+    "res://assets/textures/shop_sign_*.png",
+    "res://proof/*.png"
+  ],
+  "requireFrozenDesign": false,
+  "traceMarker": "@trace",
+  "checkLogPath": "",
+  "ignore": [
+    {
+      "check": "importPairing",
+      "path": "proof/*.png.import",
+      "reason": "proof/ 为引擎内截图验收产物目录，已在 .gitignore 排除；其中的中间裁剪图被删除后残留的 .import 元数据不入库、不参与运行，无需配对"
+    },
+    {
+      "check": "importPairing",
+      "path": "proof/*.png",
+      "reason": "proof/ 截图由 get_viewport().get_texture().get_image().save_png() 直接在运行时写出，从不经过编辑器导入流程，故无 .import 元数据；该目录已被 .gitignore 排除、不参与打包运行"
+    },
+    {
+      "check": "gdscript",
+      "path": "scenery/pond_fish.gd",
+      "reason": "该脚本 shader 使用 GDScript 合法三引号多行字符串（228-267 行完整闭合），静态检查器不支持三引号而误判为未闭合；Godot 4.7.2 实际解析与运行均零错误"
+    }
+  ]
+}

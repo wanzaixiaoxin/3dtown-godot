@@ -1,0 +1,58 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://traffic/traffic.gd" id="1_traffic"]
+
+[node name="Traffic" type="Node3D"]
+script = ExtResource("1_traffic")
+
+[node name="Body0" type="MultiMeshInstance3D" parent="."]
+
+[node name="Body1" type="MultiMeshInstance3D" parent="."]
+
+[node name="Body2" type="MultiMeshInstance3D" parent="."]
+
+[node name="Body3" type="MultiMeshInstance3D" parent="."]
+
+[node name="Body4" type="MultiMeshInstance3D" parent="."]
+
+[node name="Body5" type="MultiMeshInstance3D" parent="."]
+
+[node name="Wheels" type="MultiMeshInstance3D" parent="."]
+
+[node name="Rims" type="MultiMeshInstance3D" parent="."]
+
+[node name="Headlights" type="MultiMeshInstance3D" parent="."]
+
+[node name="Taillights" type="MultiMeshInstance3D" parent="."]
+
+[node name="BrakeLights" type="MultiMeshInstance3D" parent="."]
+
+[node name="Trim" type="MultiMeshInstance3D" parent="."]
+
+[node name="Cargo" type="MultiMeshInstance3D" parent="."]
+
+[node name="Extras" type="MultiMeshInstance3D" parent="."]
+
+[node name="SignalPoles" type="MultiMeshInstance3D" parent="."]
+
+[node name="SignalHeads" type="MultiMeshInstance3D" parent="."]
+
+[node name="SignalRed" type="MultiMeshInstance3D" parent="."]
+
+[node name="SignalYellow" type="MultiMeshInstance3D" parent="."]
+
+[node name="SignalGreen" type="MultiMeshInstance3D" parent="."]
+
+[node name="PlateGreen" type="MultiMeshInstance3D" parent="."]
+
+[node name="PlateBlue" type="MultiMeshInstance3D" parent="."]
+
+[node name="PlateYellow" type="MultiMeshInstance3D" parent="."]
+
+[node name="Badge0" type="MultiMeshInstance3D" parent="."]
+
+[node name="Badge1" type="MultiMeshInstance3D" parent="."]
+
+[node name="Badge2" type="MultiMeshInstance3D" parent="."]
+
+[node name="Badge3" type="MultiMeshInstance3D" parent="."]

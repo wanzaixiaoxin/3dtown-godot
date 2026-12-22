@@ -1,0 +1,18 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://pedestrian/pedestrian.gd" id="1_ped"]
+
+[node name="PedestrianStreet" type="Node3D"]
+script = ExtResource("1_ped")
+
+[node name="ShopStructures" type="MultiMeshInstance3D" parent="."]
+
+[node name="ArcadeStructures" type="MultiMeshInstance3D" parent="."]
+
+[node name="ArcadeRoofs" type="MultiMeshInstance3D" parent="."]
+
+[node name="Lanterns" type="MultiMeshInstance3D" parent="."]
+
+[node name="Decor" type="MeshInstance3D" parent="."]
+
+[node name="RealShops" type="Node3D" parent="."]
