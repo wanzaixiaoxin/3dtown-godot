@@ -1,6 +1,6 @@
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "edit", "run", "import", "check", "test", "audit", "benchmark", "capture", "pack", "export")]
+    [ValidateSet("help", "edit", "run", "inspect", "import", "check", "test", "audit", "benchmark", "capture", "pack", "export")]
     [string]$Action = "help",
 
     [string]$GodotPath = "",
@@ -21,6 +21,7 @@ function Show-Help {
     Write-Host "Actions:"
     Write-Host "  edit        Open project in Godot editor (detached)"
     Write-Host "  run         Run the game (detached)"
+    Write-Host "  inspect     Launch standalone NPC Inspector directly (skips loading the city)"
     Write-Host "  import      Headless import assets and refresh .godot cache"
     Write-Host "  check       Full headless check: import + freeze + self_test + audit + smoke"
     Write-Host "  test        Run self_test.tscn only (headless, exit code non-zero on failure)"
@@ -102,22 +103,51 @@ function Invoke-GodotHeadless {
 
 function Ensure-Templates {
     param([string]$Ver)
+    $ErrorActionPreference = "Stop"
     $verNum = $Ver.Replace("-stable", ".stable").Replace("-beta", ".beta")
     $tplDir = Join-Path $env:APPDATA ("Godot\export_templates\" + $verNum)
     $winTpl = Join-Path $tplDir "windows_release_x86_64.exe"
     if (Test-Path $winTpl) { return $true }
     if (-not $InstallTemplates) { return $false }
-    Write-Host ("Downloading export templates " + $Ver + " (~1 GB)...")
-    $tpz = Join-Path $env:TEMP ("Godot_v" + $Ver + "_export_templates.tpz")
-    $extract = Join-Path $env:TEMP ("godot_tpl_" + $Ver)
-    Invoke-WebRequest -Uri ("https://github.com/godotengine/godot/releases/download/" + $Ver + "/Godot_v" + $Ver + "_export_templates.tpz") -OutFile $tpz
-    if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
-    Expand-Archive -Path $tpz -DestinationPath $extract -Force
-    New-Item -ItemType Directory -Force -Path $tplDir | Out-Null
-    Copy-Item -Path (Join-Path $extract "templates\*") -Destination $tplDir -Recurse -Force
-    Remove-Item $tpz -Force -ErrorAction SilentlyContinue
-    Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
-    return (Test-Path $winTpl)
+
+    # Cross-process mutex: if user starts a second run while one is downloading, wait and reuse result.
+    $mutex = New-Object System.Threading.Mutex($false, "Local\GodotExportTemplatesInstallMutex")
+    $locked = $false
+    $work = Join-Path $env:TEMP ("godot_tpl_work_" + [guid]::NewGuid().ToString("N"))
+    try {
+        $locked = $mutex.WaitOne(1800000)
+        if (Test-Path $winTpl) { return $true }
+        New-Item -ItemType Directory -Force -Path $work | Out-Null
+        $zipPath = Join-Path $work "templates.zip"
+        $extractDir = Join-Path $work "extracted"
+        $url = "https://github.com/godotengine/godot/releases/download/" + $Ver + "/Godot_v" + $Ver + "_export_templates.tpz"
+        Write-Host ("Downloading Godot export templates " + $Ver + " (about 1 GB) ...")
+        Write-Host "This runs once. Do not start another copy in parallel."
+        & curl.exe -sS -L --fail --retry 3 --ssl-no-revoke --connect-timeout 30 -o $zipPath $url
+        if ($LASTEXITCODE -ne 0) {
+            throw ("curl download failed with exit code " + $LASTEXITCODE)
+        }
+        if (-not (Test-Path $zipPath) -or (Get-Item $zipPath).Length -lt 50MB) {
+            throw "Downloaded template archive is missing or unexpectedly small."
+        }
+        Write-Host "Download complete. Extracting templates..."
+        Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+        $srcWin = Join-Path $extractDir "templates\windows_release_x86_64.exe"
+        if (-not (Test-Path $srcWin)) {
+            throw "Extracted archive does not contain templates/windows_release_x86_64.exe (unexpected archive layout)."
+        }
+        New-Item -ItemType Directory -Force -Path $tplDir | Out-Null
+        Copy-Item -Path (Join-Path $extractDir "templates\*") -Destination $tplDir -Recurse -Force
+        if (-not (Test-Path $winTpl)) {
+            throw "Template installation copy did not produce windows_release_x86_64.exe."
+        }
+        Write-Host ("Templates installed to " + $tplDir)
+        return $true
+    } finally {
+        if (Test-Path $work) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
 }
 
 switch ($Action) {
@@ -135,6 +165,12 @@ switch ($Action) {
         $exe = Resolve-GodotExe -PreferConsole $false
         Start-Process -FilePath $exe -ArgumentList (@("--path", $ProjectRoot) + $ExtraArgs)
         Write-Host "Game launched."
+        exit 0
+    }
+    "inspect" {
+        $exe = Resolve-GodotExe -PreferConsole $false
+        Start-Process -FilePath $exe -ArgumentList @("--path", $ProjectRoot, "res://inspector/npc_inspector.tscn")
+        Write-Host "NPC Inspector launched (standalone)."
         exit 0
     }
     "import" {
@@ -181,7 +217,13 @@ switch ($Action) {
         exit 0
     }
     "export" {
-        $ok = Ensure-Templates -Ver $GodotVersion
+        $ok = $false
+        try {
+            $ok = Ensure-Templates -Ver $GodotVersion
+        } catch {
+            Write-Host ("Template setup failed: " + $_.Exception.Message)
+            exit 1
+        }
         if (-not $ok) {
             Write-Host "Export templates are NOT installed on this machine."
             Write-Host "Options to install them:"

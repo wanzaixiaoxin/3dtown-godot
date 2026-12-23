@@ -1,5 +1,5 @@
 # ref: GF6 | NPC：全部真实 GLB 人物（骨骼动画）+ 行为状态机 + 动物
-# 引擎: Godot 4.7.2-stable
+# 引擎: Godot 4.8-stable
 # 行为：店主（站柜 / 吆喝 / 整理货物 / 迎客）、访客（漫步 / 逛店 / 交谈 / 歇脚）、
 #       行旅与流动池（城门 → 沿路肩 → 步行街 → 逛店 → 另一城门）。
 # 防穿模：NPC-NPC 分离力 + Placement.is_free_actor 避让 occupied + yaw 平滑转向 + 沿路网行走。
@@ -7,56 +7,48 @@
 # 没有 NPC 之间的避让（互相穿模）；动画只有 Idle/Walk 两态。
 extends Node3D
 
+const _STYLE = preload("res://npc/human_style.gd")
+const _ANIMAL = preload("res://npc/animal_style.gd")
+
 @onready var _real_humans: Node3D = $RealHumans
 @onready var _real_animals: Node3D = $RealAnimals
 
-const ANIMAL_MODEL_POOL: Array[String] = [
-	"Cow.glb", "Sheep.glb", "Pig.glb", "Horse.glb", "Pug.glb",
-	"animal_fox.glb", "animal_bird.glb",
-]
-const ANIMAL_TARGET_H: Array[float] = [1.50, 1.10, 1.00, 1.80, 0.45, 0.60, 0.48]
-
-# 每种模型的步态片段后缀 + 实测自然速度（模型单位/秒）。
-# 数值来自 tools 探针：播放片段时蹄/爪在着地期相对身体的后退速度，
-# 也就是这个片段被设计成的前进速度。移动速度由它反推，步态与速度永远一致。
-# 旧实现 speed 写死 0.45~0.63 m/s、动画恒定 1.0 倍速，且 fox/bird 的 Walk 片段
-# 根本没有关键帧（播了也是静止姿态）→ 牛在滑步、狐狸和鸟原地不动。
-const ANIMAL_GAIT: Dictionary = {
-	"Cow.glb":   {"walk": "Walk", "walk_v": 2.674, "run": "Run", "run_v": 5.765, "idle": "Idle"},
-	"Sheep.glb": {"walk": "Walk", "walk_v": 2.674, "run": "Run", "run_v": 5.765, "idle": "Idle"},
-	"Pig.glb":   {"walk": "Walk", "walk_v": 2.702, "run": "Run", "run_v": 6.002, "idle": "Idle"},
-	"Horse.glb": {"walk": "WalkSlow", "walk_v": 2.335, "run": "Run", "run_v": 5.888, "idle": "Idle"},
-	"Pug.glb":   {"walk": "Walk", "walk_v": 2.674, "run": "Run", "run_v": 5.765, "idle": "Idle"},
-	# fox/bird 的 Walk/Idle 全是单关键帧（静止），只有 ArmatureAction* 有真动作
-	"animal_fox.glb": {"walk": "ArmatureAction_001", "walk_v": 1.482,
-		"run": "ArmatureAction_001", "run_v": 1.482, "idle": "ArmatureAction"},
-}
-# 鸟唯一的动作是扇翅（ArmatureAction），所以它飞而不是在地上走
 const BIRD_FLAP: String = "ArmatureAction"
+# 每种物种在世界中的三维体型、朝向修正、毛色与实测自然步速统一放在 npc/animal_style.gd。
+# 注意狐狸源模型的 Walk/WalkSlow/Run/Idle 经骨骼位移探针实测全部为零位移静态轨道，
+# 四足真步态只有 ArmatureAction_001；其 s0/s1 材质丢失颜色的问题也在共享表内修复。
 
 const MAX_DELTA: float = 0.05
 const PARTS_PER_CRITTER: int = 6
 # NPC 之间的最小间距：小于它就互相推开（防止两个人叠在一起）
 const SEP_RADIUS: float = 0.64
 const BODY_SIZE: Vector3 = Vector3(0.6, 1.8, 0.6)
-# Man_Walk 片段 1.08s 一个步态周期，对应自然步速约 1.35 m/s；按实际速度缩放播放速率
-const WALK_REF_SPEED: float = 1.35
+# 实测支撑相足底后移速度（1.72m 身高基准，Man/Female_Walk 片段长 1.083s）：
+# 男休闲 1.55 m/s、男长袖 1.56 m/s、女休闲 1.62 m/s；播放速率 = 实际世界步速 / 该自然步速
+const HUMAN_WALK_REF: Dictionary = {
+	"char_male_casual.glb": 1.55,
+	"char_female_casual.glb": 1.62,
+	"char_male_longsleeve.glb": 1.56,
+}
 # 超过这个距离直接不渲染（48 个 6-surface 骨骼角色，全量绘制不划算）
-const VISIBLE_RANGE: float = 95.0
+const VISIBLE_RANGE: float = 115.0
+const TOP_MAX_VISIBLE_HUMANS: int = 3
 # 街心安全行走带：|x| <= 4.2 内没有骑楼柱（6.9）、花箱/长椅（5.45）、外摆摊（5.65）
 const LANE_HALF: float = 4.2
 const STREET_Z_MIN: float = -170.0
 const STREET_Z_MAX: float = 170.0
 # 骑楼样板段是相机主要看的区域：行人优先聚在这里，否则 48 人散在 340m 长的街上，
 # 镜头里永远只有两三个人。
-const HOT_Z_MIN: float = -106.0
-const HOT_Z_MAX: float = -2.0
+const HOT_Z_MIN: float = -118.0
+const HOT_Z_MAX: float = 40.0
 # 主干道（半宽 7m）外侧路肩：外侧车道占 4.3~6.2m，路肩 6.3~6.9m 正好走人
 const ROAD_EDGE: float = 6.6
 # 坐姿实测（tools 探针）：髋关节 y=0.461、膝 y=0.475、脚 y=0.019，
 # 小腿在节点原点后方 0.014m。所以椅面顶高 0.365（大腿底面约 0.37）、节点放在椅心前 0.30m。
-const SIT_LIFT: float = 0.0
-const SIT_FORWARD: float = 0.30
+# 坐姿骨骼实测：髋部局部 y=0.392~0.407、z=-0.214；脚底局部 y=0.019、z=-0.014。
+# 铺装面 y=0.048、椅面顶 y=0.365：SIT_LIFT=0.03 使脚底落 0.049m（贴石板）且髋部在 0.42m 落座椅面。
+const SIT_LIFT: float = 0.03
+const SIT_FORWARD: float = 0.28
 
 # 四城门（与网页版 town.config.json 一致）：北 / 南 / 东 / 西
 const GATES = [
@@ -64,17 +56,23 @@ const GATES = [
 	Vector2(258.5, 0.0), Vector2(-258.5, 0.0),
 ]
 
-# 农场动物 / 小型兽的常驻区域：都落在中心区的大块空地上（旧值 (-18,18) 就在池塘里，
-# (-22,10) 也在池边，动物直接在池子里走）
-const ANIMAL_HOMES = [
-	Vector2(-46.0, 25.0), Vector2(-66.0, 26.0),
-	Vector2(46.0, 25.0), Vector2(66.0, 26.0),
-	Vector2(-40.0, 78.0), Vector2(40.0, 78.0),
-	Vector2(-70.0, 80.0), Vector2(70.0, 80.0),
+# 农牧动物按物种成群落在中心区四大象限的草地牧场（远离 0/±100/±200 车行道与步行街石板铺装）：
+# NW 牛群、NE 羊群、SW 猪群、SE 马群；哈巴狗在池塘外草地，狐狸在更外围的林缘草地。
+const LARGE_PLAN = [
+	{"model": "Cow.glb", "home": Vector2(-52.0, -46.0), "radius": 11.0},
+	{"model": "Cow.glb", "home": Vector2(-62.0, -34.0), "radius": 11.0},
+	{"model": "Sheep.glb", "home": Vector2(52.0, -46.0), "radius": 10.0},
+	{"model": "Sheep.glb", "home": Vector2(62.0, -34.0), "radius": 10.0},
+	{"model": "Pig.glb", "home": Vector2(-50.0, 54.0), "radius": 9.0},
+	{"model": "Pig.glb", "home": Vector2(-36.0, 62.0), "radius": 9.0},
+	{"model": "Horse.glb", "home": Vector2(52.0, 54.0), "radius": 11.0},
+	{"model": "Horse.glb", "home": Vector2(40.0, 62.0), "radius": 11.0},
 ]
-const SMALL_HOMES = [
-	Vector2(-24.0, 26.0), Vector2(24.0, 26.0),
-	Vector2(-40.0, -82.0), Vector2(40.0, -82.0),
+const SMALL_PLAN = [
+	{"model": "Pug.glb", "home": Vector2(-32.0, -26.0), "radius": 5.5},
+	{"model": "Pug.glb", "home": Vector2(34.0, -26.0), "radius": 5.5},
+	{"model": "animal_fox.glb", "home": Vector2(-74.0, 42.0), "radius": 8.0},
+	{"model": "animal_fox.glb", "home": Vector2(74.0, 42.0), "radius": 8.0},
 ]
 # 鸟的盘旋中心（池塘上空）与半径
 const BIRD_ORBIT: Vector2 = Vector2(-12.0, 20.0)
@@ -101,6 +99,11 @@ var _anim_maps: Dictionary = {}
 # PedestrianStreet 提供的店铺位 / 长椅
 var _shops: Array[Dictionary] = []
 var _benches: Array[Dictionary] = []
+var _player_ref: CharacterBody3D = null
+var _last_dt: float = 1.0 / 60.0
+var _top_vis_timer: float = 0.0
+var _top_vis_set: Dictionary = {}
+var _ped_xz_cache: PackedVector2Array = PackedVector2Array()
 
 
 func _ready() -> void:
@@ -111,6 +114,7 @@ func _ready() -> void:
 	_read_street()
 	_build_humans()
 	_build_critters()
+	_player_ref = get_parent().get_node_or_null("Player") as CharacterBody3D
 	_build_real_npcs()
 	_sync_all()
 
@@ -154,56 +158,70 @@ func _build_real_npcs() -> void:
 		node.name = "RealHuman_%d" % i
 		var s: float = target_h / maxf(Assets.native_height(file), 0.001)
 		var off: float = Assets.native_min_y(file) * s
+		_apply_human_outfit(node, file, i)
 		var ap: AnimationPlayer = node.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		_set_visible_range(node, VISIBLE_RANGE)
 		_human_nodes[i] = {"node": node, "file": file, "offset": off, "anim": ap, "scale": s}
 
 	for idx in range(_critters.size()):
 		var c: Dictionary = _critters[idx]
-		var pick: int
-		if str(c["kind"]) == "small":
-			pick = 4 + (idx % 2)
-		elif str(c["kind"]) == "bird":
-			pick = 6
-		else:
-			pick = idx % 4
-		var afile: String = ANIMAL_MODEL_POOL[pick]
-		var ah: float = ANIMAL_TARGET_H[pick] * float(c["scale"])
+		var afile: String = str(c["model"])
+		var spec: Dictionary = _ANIMAL.SPECS[afile] as Dictionary
+		var sv: Vector3 = _ANIMAL.scale_vec_for(Assets.measure(afile).size, afile)
 		var anode: Node3D = Assets.instance_model(afile, _real_animals,
 			Vector3(float(c["pos"].x), Config.GROUND_Y, float(c["pos"].y)),
-			float(c["yaw"]), ah, "")
+			float(c["yaw"]), -1.0, "", sv)
 		if anode == null:
 			continue
 		anode.name = "RealAnimal_%d" % idx
-		var ascale: float = ah / maxf(Assets.native_height(afile), 0.001)
-		var aoff: float = Assets.native_min_y(afile) * ascale
+		var base_y: float = anode.position.y
+		var yaw_off: float = float(spec.get("yaw_off", 0.0))
+		anode.transform = Transform3D(Basis(Vector3.UP, float(c["yaw"]) + yaw_off) * Basis.from_scale(sv),
+			anode.position)
+		_ANIMAL.apply_coat(anode, afile, Assets)
+		Assets.fix_animal_node_scale_tracks(anode, afile)
 		var aap: AnimationPlayer = anode.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		_set_visible_range(anode, VISIBLE_RANGE)
-		# 占地按模型实测尺寸算：牛身长 2.7m，旧的 0.9×1.3 固定框让它半个身子插进墙里
-		var amb: AABB = Assets.measure(afile)
-		var side: float = maxf(maxf(amb.size.x, amb.size.z) * ascale, 0.6) * 0.9
-		c["body"] = Vector3(side, 0.8, side)
-		# 步态自然速度换算到世界尺寸：模型单位/秒 × 实例缩放
-		if str(c["kind"]) == "bird":
-			c["nat_walk"] = 5.0
-			c["nat_run"] = 5.0
-		else:
-			var gait: Dictionary = ANIMAL_GAIT.get(afile, {})
-			c["nat_walk"] = float(gait.get("walk_v", 2.0)) * ascale
-			c["nat_run"] = float(gait.get("run_v", 4.0)) * ascale
-		_critter_nodes[idx] = {"node": anode, "file": afile, "offset": aoff, "anim": aap,
-			"scale": ascale, "gait": ANIMAL_GAIT.get(afile, {})}
+		_set_critter_visibility_range(anode, 75.0)
+		var tsz: Vector3 = _ANIMAL.size_for(afile)
+		c["body"] = Vector3(maxf(tsz.x, 0.3) * 0.85, 1.0, maxf(tsz.z, 0.4) * 0.7)
+		c["sep_r"] = maxf(0.7, maxf(tsz.x, tsz.z * 0.45))
+		c["nat_walk"] = float(spec.get("nat_walk", 0.6))
+		c["nat_run"] = float(spec.get("nat_run", 1.2))
+		if afile == "animal_fox.glb":
+			c["idle_speed"] = 0.55
+		c["idle_suffix"] = _pick_idle_suffix(c)
+		_critter_nodes[idx] = {"node": anode, "file": afile, "base_y": base_y, "anim": aap,
+			"scale_vec": sv, "yaw_off": yaw_off, "gait": spec}
 		_play_critter_anim(c, _critter_nodes[idx])
 	print("NPC real_humans=", _human_nodes.size(), "/", _humans.size(),
 		" real_animals=", _critter_nodes.size(), "/", _critters.size())
 
 
-func _set_visible_range(node: Node, range_m: float) -> void:
+
+# 依据人物 id 确定性分配肤色/发色/上下装/鞋配色（规则与观察室共享于 npc/human_style.gd）
+func _apply_human_outfit(root_node: Node3D, file: String, index: int) -> void:
+	var palette: Dictionary = _STYLE.make_palette(index, file.contains("female"))
+	_STYLE.apply_palette_to_node(root_node, file, palette, Assets)
+
+
+func _has_skeleton(mi: MeshInstance3D) -> bool:
+	return mi.get_parent() is Skeleton3D or mi.skin != null
+
+
+func _set_critter_visibility_range(node: Node, range_m: float) -> void:
 	if node is GeometryInstance3D:
 		var gi: GeometryInstance3D = node as GeometryInstance3D
 		gi.visibility_range_end = range_m
-		gi.visibility_range_end_margin = 15.0
+		gi.visibility_range_end_margin = 10.0
 		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for child in node.get_children():
+		_set_critter_visibility_range(child, range_m)
+
+
+func _set_visible_range(node: Node, range_m: float) -> void:
+	if node is GeometryInstance3D:
+		var gi: GeometryInstance3D = node as GeometryInstance3D
+		gi.visibility_range_end = 0.0
 	for child in node.get_children():
 		_set_visible_range(child, range_m)
 
@@ -213,9 +231,12 @@ func _set_visible_range(node: Node, range_m: float) -> void:
 # Armature|* 那套手臂旋转轨道只有 1 个关键帧且等于绑定姿势，播了也还是 T-pose。
 # ---------------------------------------------------------------------------
 func _anim_map(ap: AnimationPlayer, file: String) -> Dictionary:
-	var key: int = ap.get_instance_id()
+	var key: String = "%d_%s" % [ap.get_instance_id(), file]
+	# 防御性：只在映射非空或动画库确实为空时信任缓存；避免第 0 帧 GLB 动画库未就绪导致缓存空表后永不播放
 	if _anim_maps.has(key):
-		return _anim_maps[key]
+		var cached: Dictionary = _anim_maps[key]
+		if cached.size() > 0 or ap.get_animation_list().is_empty():
+			return cached
 	var female: bool = file.to_lower().contains("female")
 	var prefix: String = "HumanArmature|HumanArmature|" + ("Female_" if female else "Man_")
 	var m: Dictionary = {}
@@ -240,7 +261,8 @@ func _anim_map(ap: AnimationPlayer, file: String) -> Dictionary:
 			an.loop_mode = Animation.LOOP_LINEAR
 	if not m.has("walk") and m.has("run"):
 		m["walk"] = m["run"]
-	_anim_maps[key] = m
+	if m.size() > 0:
+		_anim_maps[key] = m
 	return m
 
 
@@ -255,32 +277,43 @@ func _play_human_anim(h: Dictionary, info: Dictionary) -> void:
 	if st == "sit":
 		clip_key = "sitting"
 	elif st == "hail":
-		clip_key = "clapping"
+		clip_key = "standing"
+		speed = float(h.get("idle_speed", 1.0))
 	elif bool(h["moving"]):
 		clip_key = "walk"
-		speed = clampf(float(h["speed"]) * float(h["speed_mul"]) * _speed_scale / WALK_REF_SPEED, 0.55, 1.6)
+		var rs: float = float(h.get("real_speed", float(h["speed"])))
+		var wref: float = float(HUMAN_WALK_REF.get(str(info.get("file", "")), 1.55)) * float(h.get("scale", 1.0))
+		speed = clampf(rs / wref, 0.55, 1.6)
 	elif st == "chat":
-		# 交谈：大部分时间站着，偶尔拍手比划
-		clip_key = "clapping" if fmod(_time * 0.22 + float(h["phase"]), 1.0) < 0.3 else "idle"
+		# 交谈：自然站姿交替 + 各人相位错开，不再高频拍手鼓掌
+		clip_key = "standing" if fmod(_time * 0.14 + float(h["phase"]), 1.0) < 0.5 else "idle"
+		speed = float(h.get("idle_speed", 1.0))
 	elif st == "browse" or st == "greet":
-		clip_key = "standing" if fmod(_time * 0.27 + float(h["phase"]), 1.0) < 0.45 else "idle"
+		clip_key = "standing" if fmod(_time * 0.19 + float(h["phase"]), 1.0) < 0.5 else "idle"
+		speed = float(h.get("idle_speed", 1.0))
+	else:
+		speed = float(h.get("idle_speed", 1.0))
 	if not m.has(clip_key):
 		clip_key = "idle"
 	if not m.has(clip_key):
 		return
 	var clip: String = str(m[clip_key])
 	if clip_key == "sitting":
-		# Man_Sitting 是「坐下 → 保持坐姿 8s」，循环播放会每隔 8s 站起来一次。
-		# 正常播放到坐稳（0.6s）就暂停，人就稳稳坐在长椅上。
+		# 坐稳段（1.2s 处髋部已降至 ~0.40m 并保持）用 speed_scale=0 定格。
+		# 实测本引擎 4.8 构建中 ap.pause() 会把 current_animation 清空为 ""，导致每帧重播抖动；speed_scale=0 保持不变。
 		if ap.current_animation != clip:
-			ap.play(clip, 0.25)
-		elif ap.is_playing() and ap.current_animation_position >= 0.6:
-			ap.pause()
-		ap.speed_scale = 1.0
+			ap.play(clip, 0.15)
+			ap.seek(1.2, true)
+		ap.speed_scale = 0.0
 		return
 	if ap.current_animation != clip:
-		ap.play(clip, 0.3)
-	ap.speed_scale = speed
+		ap.play(clip, 0.35)
+		if clip_key == "idle" or clip_key == "standing":
+			var an: Animation = ap.get_animation(clip)
+			if an != null and an.length > 0.5:
+				var off_t: float = fposmod(float(h["phase"]) * 0.73 + float(h["id"]) * 0.41, an.length * 0.85)
+				ap.seek(off_t, true)
+	ap.speed_scale = move_toward(ap.speed_scale, speed, 0.12)
 
 
 # ---------------------------------------------------------------------------
@@ -295,32 +328,52 @@ func _find_clip(ap: AnimationPlayer, suffix: String) -> String:
 	return ""
 
 
+func _pick_idle_suffix(c: Dictionary) -> String:
+	var gait: Dictionary = _ANIMAL.SPECS.get(str(c.get("model", "Cow.glb")), {}) as Dictionary
+	var arr: Array = gait.get("idles", ["Idle"]) as Array
+	if arr.is_empty():
+		return "Idle"
+	var n: int = int(c.get("idle_cycle", 0))
+	c["idle_cycle"] = n + 1
+	return str(arr[posmod(n + int(c.get("idx", 0)), arr.size())])
+
+
 func _play_critter_anim(c: Dictionary, info: Dictionary) -> void:
 	var ap: AnimationPlayer = info.get("anim") as AnimationPlayer
 	if ap == null:
 		return
-	var key: int = ap.get_instance_id()
 	var is_bird: bool = str(c["kind"]) == "bird"
-	var clip_key: String = "idle"
-	var ref_v: float = 1.0
 	var v: float = float(c["cur_speed"])
 	var gait: Dictionary = info.get("gait", {}) as Dictionary
+	var clip_key: String = "idle"
+	var suffix: String = ""
+	var ref_v: float = maxf(float(c["nat_walk"]), 0.05)
+	var speed: float = 1.0
 	if is_bird:
-		clip_key = "flap"
-		ref_v = float(c["nat_walk"])
+		suffix = BIRD_FLAP
+		speed = 1.15
 	elif v > 0.06:
 		if float(c["trot_t"]) > 0.0 and v > float(c["nat_walk"]) * 1.15:
 			clip_key = "run"
-			ref_v = float(c["nat_run"])
+			suffix = str(gait.get("run", "Run"))
+			ref_v = maxf(float(c["nat_run"]), 0.05)
 		else:
 			clip_key = "walk"
-			ref_v = float(c["nat_walk"])
-	# 每个 AnimationPlayer 要按「片段用途」分别缓存：旧实现一个实例只存一条，
-	# 站着播过 Idle 之后永远切不回 Walk。
-	var cache_key: String = "%d_%s" % [key, clip_key]
+			suffix = str(gait.get("walk", "Walk"))
+		speed = clampf(v / ref_v, 0.8, 1.65)
+	else:
+		var idles: Array = gait.get("idles", ["Idle"]) as Array
+		var def_idle: String = str(idles[0]) if idles.size() > 0 else "Idle"
+		suffix = str(c.get("idle_suffix", def_idle))
+		speed = float(c.get("idle_speed", 1.0))
+	# 缓存 key 含片段后缀：轮换 Idle_001/002 等站姿变体时不会互相覆盖缓存
+	var cache_key: String = "%d_%s" % [ap.get_instance_id(), suffix]
 	if not _anim_cache.has(cache_key):
-		var suffix: String = BIRD_FLAP if is_bird else str(gait.get(clip_key, "Idle"))
 		var found: String = _find_clip(ap, suffix)
+		if found == "" and clip_key != "idle":
+			found = _find_clip(ap, str(gait.get("walk", "Walk")))
+		if found == "" and clip_key == "idle":
+			found = _find_clip(ap, "Idle")
 		if found != "":
 			var an: Animation = ap.get_animation(found)
 			if an != null and an.loop_mode == Animation.LOOP_NONE:
@@ -331,8 +384,11 @@ func _play_critter_anim(c: Dictionary, info: Dictionary) -> void:
 		return
 	if ap.current_animation != clip:
 		ap.play(clip, 0.25)
-	# 站立时按原速播；行走时播放速率 = 实际速度 / 片段自然速度
-	ap.speed_scale = 1.0 if (not is_bird and v <= 0.06) else clampf(v / maxf(ref_v, 0.01), 0.45, 1.9)
+		if clip_key == "idle":
+			var an_i: Animation = ap.get_animation(clip)
+			if an_i != null and an_i.length > 0.2:
+				ap.seek(fposmod(float(c.get("idle_seek", 0.0)), an_i.length), true)
+	ap.speed_scale = speed
 
 
 func _on_time_changed(_preset: String) -> void:
@@ -353,6 +409,7 @@ func _add_human(role: String, index: int, speed: float) -> Dictionary:
 		"speed_mul": 1.0,
 		"scale": 0.94 + float(index % 5) * 0.03,
 		"phase": float(index) * 1.37,
+		"idle_speed": 0.88 + fposmod(float(index) * 0.371, 0.24),
 		"moving": false,
 		"active": true,
 		"anchored": false,
@@ -363,6 +420,7 @@ func _add_human(role: String, index: int, speed: float) -> Dictionary:
 		"path_i": 0,
 		"stuck": 0.0,
 		"last_pos": Vector2.ZERO,
+		"real_speed": 0.0,
 		"visits": 0,
 		"shop": -1,
 		"bench": -1,
@@ -450,27 +508,31 @@ func _place_on_street(h: Dictionary) -> void:
 func _pick_keeper_shops(n: int) -> Array[int]:
 	var cand: Array[int] = []
 	for i in range(_shops.size()):
-		var z: float = float(_shops[i]["z"])
-		if z >= Config.ARCADE_Z_START + 4.0 and z <= Config.ARCADE_Z_END - 4.0:
+		var sz: float = float(_shops[i]["z"])
+		if sz >= -135.0 and sz <= 100.0:
 			cand.append(i)
 	if cand.size() < n:
-		cand = []
+		cand.clear()
 		for i in range(_shops.size()):
 			cand.append(i)
-	var out: Array[int] = []
-	if cand.is_empty() or n <= 0:
-		return out
 	cand.sort_custom(func(a: int, b: int) -> bool:
-		return float(_shops[a]["z"]) < float(_shops[b]["z"]))
-	var last: int = -1
+		var za: float = float(_shops[a]["z"])
+		var zb: float = float(_shops[b]["z"])
+		if absf(za - zb) < 0.1:
+			return float(_shops[a]["side"]) < float(_shops[b]["side"])
+		return za < zb)
+	var out: Array[int] = []
+	var m: int = cand.size()
+	if m == 0 or n <= 0:
+		return out
+	var used: Dictionary = {}
 	for k in range(n):
-		var idx: int = int(round(float(k) * float(cand.size() - 1) / float(maxi(n - 1, 1))))
-		if idx == last and idx + 1 < cand.size():
-			idx += 1
-		last = idx
-		out.append(cand[idx])
+		var idx_pos: int = int(round(float(k) * float(m - 1) / float(maxi(n - 1, 1))))
+		while used.has(idx_pos) and idx_pos < m - 1:
+			idx_pos += 1
+		used[idx_pos] = true
+		out.append(cand[idx_pos])
 	return out
-
 
 # ---------------------------------------------------------------------------
 # 路网：城门 → 路肩 → 步行街入口；街内一律走 |x| <= LANE_HALF 的安全带
@@ -479,7 +541,7 @@ func _enter_path(gi: int, lane_x: float, use_gate: bool) -> Array:
 	var e: float = ROAD_EDGE
 	if not use_gate:
 		# 街口进出：直接出现在步行街两端（z=±182 仍在纵向道路上，两侧无建筑）
-		var sz: float = 182.0 if gi % 2 == 0 else -182.0
+		var sz: float = 152.0 if gi % 2 == 0 else -152.0
 		return [Vector2(lane_x, sz), Vector2(lane_x, sz - signf(sz) * 6.0)]
 	match gi % 4:
 		0:  # 北门 (0, +258.5)
@@ -563,13 +625,29 @@ func _advance(h: Dictionary, dt: float) -> bool:
 	var dist: float = to.length()
 	var v: float = float(h["speed"]) * float(h["speed_mul"]) * _speed_scale
 	var step: float = v * dt
-	if dist <= maxf(step, 0.18):
-		h["pos"] = target
+	var arrive_r: float = maxf(step, 0.85 if i < path.size() - 1 else 0.18)
+	if dist <= arrive_r:
 		h["path_i"] = i + 1
 		h["stuck"] = 0.0
-		return int(h["path_i"]) >= path.size()
+		if i < path.size() - 1:
+			# 中间路点提前切向，拐角走圆弧而不是直角折线
+			return false
+		h["pos"] = target
+		return true
 	var dir: Vector2 = to / dist
-	var next_pos: Vector2 = pos + dir * step
+	var want_yaw: float = atan2(dir.x, dir.y)
+	var yaw_diff: float = wrapf(want_yaw - float(h["yaw"]), -PI, PI)
+	var yaw_rate: float = 6.5
+	h["yaw"] = float(h["yaw"]) + clampf(yaw_diff, -yaw_rate * dt, yaw_rate * dt)
+	h["target_yaw"] = want_yaw
+	# 位移方向紧贴身体当前朝向：急转弯时先转身再迈步，杜绝横移螃蟹步
+	var fwd: Vector2 = Vector2(sin(float(h["yaw"])), cos(float(h["yaw"])))
+	var blend: float = clampf(1.0 - absf(yaw_diff) / 1.35, 0.0, 0.85)
+	var move_dir: Vector2 = fwd.lerp(dir, blend).normalized()
+	# 急转弯时适当放慢脚步，real_speed 同步驱动步频，避免原地快转或滑步
+	var turn_slow: float = clampf(cos(yaw_diff), 0.45, 1.0)
+	step *= turn_slow
+	var next_pos: Vector2 = pos + move_dir * step
 	if not bool(h["ghost"]) and not _actor_free(next_pos):
 		next_pos = pos
 		var best_dist: float = dist
@@ -625,16 +703,28 @@ func _nearest_human(index: int, radius: float, allow_keeper: bool = false) -> in
 func _decide(h: Dictionary, index: int) -> void:
 	var role: String = str(h["role"])
 	var visits: int = int(h["visits"])
-	var max_visits: int = 1 if role == "flow" else 2
+	var max_visits: int = 2
 	if role != "visitor" and visits >= max_visits:
 		_start_leave(h, index)
 		return
 	var r: float = randf()
-	if r < 0.42 and _start_browse(h):
+	if r < 0.38 and _start_browse(h):
 		return
-	if r < 0.56 and _start_chat(h, index):
+	if r < 0.52 and _start_chat(h, index):
 		return
-	if r < 0.68 and _start_sit(h):
+	if r < 0.62 and _start_sit(h):
+		return
+	if r < 0.74:
+		# 驻足观望橱窗/街景（约 12%），让逛街有走-停-看的节奏而不是永动行走
+		h["path"] = []
+		h["path_i"] = 0
+		h["state"] = "greet"
+		h["state_t"] = randf_range(1.8, 3.8)
+		h["anchored"] = true
+		var look_side: float = -signf((h["pos"] as Vector2).x)
+		if absf(look_side) < 0.1:
+			look_side = 1.0
+		h["target_yaw"] = look_side * PI * 0.5 + randf_range(-0.35, 0.35)
 		return
 	_start_stroll(h)
 
@@ -643,8 +733,8 @@ func _start_stroll(h: Dictionary) -> void:
 	var p: Vector2 = h["pos"]
 	var tz: float
 	if p.y < HOT_Z_MIN or p.y > HOT_Z_MAX:
-		# 人在样板段之外：65% 概率直接往样板段走
-		tz = randf_range(HOT_Z_MIN, HOT_Z_MAX) if randf() < 0.65 else \
+		# 人在热区之外：85% 概率直接往主街热区走，避免人群外散
+		tz = randf_range(HOT_Z_MIN, HOT_Z_MAX) if randf() < 0.85 else \
 			clampf(p.y + randf_range(-30.0, 30.0), STREET_Z_MIN, STREET_Z_MAX)
 	else:
 		# 样板段内：只走一小段（≤28m），避免一个人闷头走一分钟什么都不做
@@ -654,7 +744,7 @@ func _start_stroll(h: Dictionary) -> void:
 	h["path_i"] = 0
 	h["state"] = "stroll"
 	h["anchored"] = false
-	h["speed_mul"] = randf_range(0.7, 0.95)
+	h["speed_mul"] = randf_range(0.94, 1.12)
 
 
 func _start_browse(h: Dictionary) -> bool:
@@ -690,7 +780,7 @@ func _start_browse(h: Dictionary) -> bool:
 	h["path_i"] = 0
 	h["state"] = "to_shop"
 	h["anchored"] = false
-	h["speed_mul"] = randf_range(0.75, 0.95)
+	h["speed_mul"] = randf_range(0.96, 1.14)
 	return true
 
 
@@ -835,8 +925,15 @@ func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
 	h["state_t"] = float(h["state_t"]) - dt
 	if st == "tend" or st == "greet":
 		# 迎客：街面上有人靠近就转身看过去
+		if _player_ref != null:
+			var pp: Vector2 = Vector2(_player_ref.global_position.x, _player_ref.global_position.z)
+			var dp: Vector2 = pp - (h["pos"] as Vector2)
+			if dp.length() < 6.5:
+				h["target_yaw"] = atan2(dp.x, dp.y)
+				if st == "tend" and dp.length() < 4.5:
+					h["state"] = "greet"
 		var j: int = _nearest_human(index, 4.0)
-		if j >= 0:
+		if j >= 0 and st != "greet":
 			var d: Vector2 = (_humans[j]["pos"] as Vector2) - (h["pos"] as Vector2)
 			if d.length() > 0.4:
 				h["target_yaw"] = atan2(d.x, d.y)
@@ -845,13 +942,13 @@ func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
 	if float(h["state_t"]) > 0.0:
 		return
 	var r: float = randf()
-	if r < 0.34:
+	if r < 0.36:
 		h["state"] = "tend"
-		h["state_t"] = randf_range(3.0, 7.0)
+		h["state_t"] = randf_range(3.5, 7.5)
 		h["target_yaw"] = h["home_yaw"]
-	elif r < 0.58:
+	elif r < 0.45:
 		h["state"] = "hail"
-		h["state_t"] = randf_range(2.2, 3.6)
+		h["state_t"] = randf_range(1.5, 2.3)
 		h["target_yaw"] = h["home_yaw"]
 	elif r < 0.84:
 		var home: Vector2 = h["home"]
@@ -879,7 +976,7 @@ func _update_walker(h: Dictionary, index: int, dt: float) -> void:
 			_release(h)
 			_decide(h, index)
 		return
-	if st == "browse" or st == "sit":
+	if st == "browse" or st == "sit" or st == "greet":
 		h["anchored"] = true
 		h["state_t"] = float(h["state_t"]) - dt
 		if float(h["state_t"]) <= 0.0:
@@ -957,26 +1054,29 @@ func _sync_human(h: Dictionary, info: Dictionary) -> void:
 			node.visible = false
 		return
 	var pos: Vector2 = h["pos"]
+	var allow_vis: bool = true
 	var cam: Camera3D = get_viewport().get_camera_3d()
-	if cam != null and cam.global_position.distance_squared_to(Vector3(pos.x, 0.0, pos.y)) > (VISIBLE_RANGE + 15.0) * (VISIBLE_RANGE + 15.0):
+	if cam != null:
+		var horiz_d: float = Vector2(pos.x - cam.global_position.x, pos.y - cam.global_position.z).length()
+		if GameState.view_mode == GameState.ViewMode.TOP:
+			allow_vis = bool(_top_vis_set.get(int(h["id"]), false))
+		elif GameState.view_mode == GameState.ViewMode.AIR:
+			allow_vis = horiz_d < 85.0
+		else:
+			allow_vis = horiz_d < VISIBLE_RANGE
+	if not allow_vis:
 		if node.visible:
 			node.visible = false
 		return
 	if not node.visible:
 		node.visible = true
 	_play_human_anim(h, info)
-	var s: float = float(h["scale"])
+	# 骨骼 Walk 片段本身已含髋部重心起伏，不再叠人工 bob（旧 bob 导致脚离地/滑步）
 	var model_s: float = float(info.get("scale", 1.0))
-	var bob: float = 0.0
-	if bool(h["moving"]):
-		bob = absf(sin(_time * 7.0 + float(h["phase"]))) * 0.028 * s
-	# 必须带模型缩放：旧实现每帧用未缩放 basis 覆盖 transform，
-	# instance_model 设好的缩放被丢弃，人物以 4.84m 原生高度渲染（巨人）。
-	# 另外 Basis.scaled() 是全局轴缩放，必须先缩放再旋转。
 	var basis: Basis = Basis(Vector3.UP, float(h["yaw"])) * Basis.from_scale(
 		Vector3(model_s, model_s, model_s))
 	node.transform = Transform3D(basis, Vector3(
-		pos.x, Config.GROUND_Y - float(info["offset"]) + bob + float(h["sit_lift"]), pos.y))
+		pos.x, Config.GROUND_Y - float(info["offset"]) + float(h["sit_lift"]), pos.y))
 
 
 func _sync_critter(c: Dictionary, info: Dictionary) -> void:
@@ -985,17 +1085,17 @@ func _sync_critter(c: Dictionary, info: Dictionary) -> void:
 		return
 	_play_critter_anim(c, info)
 	var pos: Vector2 = c["pos"]
-	var cs: float = float(info.get("scale", 1.0))
-	var basis: Basis = Basis(Vector3.UP, float(c["yaw"])) * Basis.from_scale(Vector3(cs, cs, cs))
+	# 非均匀三维体型缩放必须每帧保留（旧实现用 uniform scale 重写 transform 会把体型比例冲掉）
+	var sv: Vector3 = info.get("scale_vec", Vector3.ONE) as Vector3
+	var total_yaw: float = float(c["yaw"]) + float(info.get("yaw_off", 0.0))
 	if str(c["kind"]) == "bird":
-		# 盘旋时向圆心侧倾
-		basis = basis * Basis(Vector3(0.0, 0.0, 1.0), 0.28)
+		# 盘旋侧倾在局部缩放之前作用（R_yaw * R_roll * S），避免非均匀缩放下剪切变形
+		var bb: Basis = Basis(Vector3.UP, total_yaw) * Basis(Vector3.BACK, -0.26) * Basis.from_scale(sv)
 		var alt: float = float(c["alt"]) + sin(_time * 0.9 + float(c["phase"])) * 0.9
-		node.transform = Transform3D(basis, Vector3(pos.x, alt, pos.y))
+		node.transform = Transform3D(bb, Vector3(pos.x, alt, pos.y))
 		return
-	# 不再加人工上下颠：动画自带重心起伏，人工 bob 会让蹄子离地/陷地，步态失配
-	node.transform = Transform3D(basis,
-		Vector3(pos.x, Config.GROUND_Y - float(info["offset"]), pos.y))
+	var basis: Basis = Basis(Vector3.UP, total_yaw) * Basis.from_scale(sv)
+	node.transform = Transform3D(basis, Vector3(pos.x, float(info["base_y"]), pos.y))
 
 
 func _sync_all() -> void:
@@ -1003,8 +1103,11 @@ func _sync_all() -> void:
 		var h: Dictionary = _humans[i]
 		var pos: Vector2 = h["pos"]
 		var previous: Vector2 = h.get("last_pos", pos) as Vector2
+		var inst_speed: float = pos.distance_to(previous) / maxf(_last_dt, 0.001)
+		var rs: float = move_toward(float(h.get("real_speed", 0.0)), inst_speed, _last_dt * 8.0)
+		h["real_speed"] = rs
 		var locomotion: bool = str(h["state"]) in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange"]
-		h["moving"] = locomotion and not bool(h["anchored"]) and pos.distance_to(previous) > 0.0005
+		h["moving"] = locomotion and not bool(h["anchored"]) and rs > 0.12
 		h["last_pos"] = pos
 		if _human_nodes.has(i):
 			_sync_human(h, _human_nodes[i])
@@ -1016,56 +1119,54 @@ func _sync_all() -> void:
 # ---------------------------------------------------------------------------
 # 动物：按步态自然速度行走 + 平滑转向 + 池塘/建筑避让；鸟改为盘旋飞行
 # ---------------------------------------------------------------------------
+func _make_ground_critter(kind_str: String, idx: int, model_file: String, wanted: Vector2, radius: float) -> Dictionary:
+	var probe: Dictionary = {"kind": kind_str}
+	var home: Vector2 = _safe_home(wanted, kind_str)
+	if not _critter_free(home, probe):
+		home = wanted
+	return {
+		"kind": kind_str,
+		"model": model_file,
+		"idx": idx,
+		"pos": home,
+		"home": home,
+		"target": home + Vector2(1.0, 0.0),
+		"yaw": randf_range(0.0, TAU),
+		"nat_walk": 0.6,
+		"nat_run": 1.2,
+		"cur_speed": 0.0,
+		"speed_jit": 1.0,
+		"trot_t": 0.0,
+		"blocked": 0.0,
+		"radius": radius,
+		"sep_r": 1.0,
+		"idle_suffix": "Idle",
+		"idle_seek": float(idx) * 1.37,
+		"idle_speed": 0.86 + fposmod(float(idx) * 0.29, 0.26),
+		"idle_cycle": 0,
+		"phase": float(idx) * 0.9,
+		"dwell": randf_range(0.0, 2.0),
+		"moving": false,
+	}
+
+
 func _build_critters() -> void:
 	_critters = []
 	for i in range(Config.NPC_ANIMAL_COUNT):
-		var home: Vector2 = _safe_home(ANIMAL_HOMES[i % ANIMAL_HOMES.size()])
-		_critters.append({
-			"kind": "animal",
-			"idx": i,
-			"pos": home,
-			"home": home,
-			"target": home + Vector2(1.0, 0.0),
-			"yaw": randf_range(0.0, TAU),
-			"nat_walk": 0.6,
-			"nat_run": 1.2,
-			"cur_speed": 0.0,
-			"speed_jit": 1.0,
-			"trot_t": 0.0,
-			"blocked": 0.0,
-			"radius": 6.0 + float(i % 3) * 1.5,
-			"scale": 1.0,
-			"phase": float(i) * 0.9,
-			"dwell": randf_range(0.0, 1.5),
-			"moving": false,
-		})
+		var plan: Dictionary = LARGE_PLAN[i % LARGE_PLAN.size()]
+		_critters.append(_make_ground_critter("animal", i, str(plan["model"]),
+			plan["home"] as Vector2, float(plan["radius"])))
 	for i in range(Config.NPC_SMALL_COUNT):
-		var home2: Vector2 = _safe_home(SMALL_HOMES[i % SMALL_HOMES.size()])
-		_critters.append({
-			"kind": "small",
-			"idx": i,
-			"pos": home2,
-			"home": home2,
-			"target": home2 + Vector2(0.8, 0.6),
-			"yaw": randf_range(0.0, TAU),
-			"nat_walk": 0.4,
-			"nat_run": 0.8,
-			"cur_speed": 0.0,
-			"speed_jit": 1.0,
-			"trot_t": 0.0,
-			"blocked": 0.0,
-			"radius": 6.0 + float(i % 2) * 2.0,
-			"scale": 1.0,
-			"phase": float(i) * 1.1,
-			"dwell": randf_range(0.0, 1.5),
-			"moving": false,
-		})
+		var plan2: Dictionary = SMALL_PLAN[i % SMALL_PLAN.size()]
+		_critters.append(_make_ground_critter("small", i, str(plan2["model"]),
+			plan2["home"] as Vector2, float(plan2["radius"])))
 	# 鸟：唯一的动作是扇翅，所以让它在池塘上空盘旋而不是在地上走
 	for i in range(Config.NPC_BIRD_COUNT):
 		var a: float = TAU * float(i) / float(maxi(Config.NPC_BIRD_COUNT, 1))
 		var r: float = 7.0 + float(i % 3) * 2.5
 		_critters.append({
 			"kind": "bird",
+			"model": "animal_bird.glb",
 			"idx": i,
 			"pos": BIRD_ORBIT + Vector2(cos(a), sin(a)) * r,
 			"home": BIRD_ORBIT,
@@ -1087,26 +1188,38 @@ func _build_critters() -> void:
 		})
 
 
-# 常驻点可能被建筑/树占了：挪到最近的空地
-func _safe_home(wanted: Vector2) -> Vector2:
-	var spot: Vector3 = Placement.find_nearest_free(
-		Vector3(wanted.x, Config.GROUND_Y, wanted.y), Vector3(3.0, 1.0, 3.0))
-	if spot.y < -900.0:
+# 常驻点可能被建筑/树/道路占了：环形探测同时满足 _critter_free 的最近空地
+func _safe_home(wanted: Vector2, kind_str: String = "animal") -> Vector2:
+	var probe: Dictionary = {"kind": kind_str}
+	if _critter_free(wanted, probe):
 		return wanted
-	return Vector2(spot.x, spot.z)
+	for rad in [3.0, 6.0, 10.0, 15.0, 22.0, 30.0]:
+		for k in range(16):
+			var a: float = TAU * float(k) / 16.0
+			var cand: Vector2 = wanted + Vector2(cos(a), sin(a)) * float(rad)
+			if _critter_free(cand, probe):
+				return cand
+	return wanted
 
 
-# 动物可走判定：occupied 之外还要避开池塘（圆形）与六角亭。
-# 旧实现只用 is_free_actor，reserved 的水域被忽略 → 牛羊直接在池子里走。
+# 动物可走判定：道路/路缘/步行街铺装/广场/池塘/建筑全避让。
+# 关键根因：Placement.is_free_actor 只查 _occupied 不查 _reserved（道路/广场/廊道/水域保留带），
+# 导致动物走远后直接走上柏油路；这里改用 Placement.is_free 并额外加路缘 1.3m 安全余量。
 func _critter_free(p: Vector2, c: Dictionary = {}) -> bool:
-	if p.distance_to(Vector2(Config.POND_X, Config.POND_Z)) < Config.POND_R + 1.15:
+	if p.distance_to(Vector2(Config.POND_X, Config.POND_Z)) < Config.POND_R + 1.6:
 		return false
-	if absf(p.x - Config.PAVILION_X) < Config.PAVILION_HALF + 0.7 and \
-			absf(p.y - Config.PAVILION_Z) < Config.PAVILION_HALF + 0.7:
+	if absf(p.x - Config.PAVILION_X) < Config.PAVILION_HALF + 0.8 and \
+			absf(p.y - Config.PAVILION_Z) < Config.PAVILION_HALF + 0.8:
+		return false
+	for road in Config.ROAD_LINES:
+		var rw: float = Config.road_width(road) * 0.5 + 1.3
+		if absf(p.x - road) < rw or absf(p.y - road) < rw:
+			return false
+	if absf(p.x) < 16.0 and absf(p.y) < 178.0:
 		return false
 	var body: Vector3 = c.get("body", CRITTER_BODY) as Vector3
-	return Placement.is_free_actor(Placement.box_at(
-		Vector3(p.x, Config.GROUND_Y + 0.4, p.y), body))
+	return Placement.is_free(Placement.box_at(
+		Vector3(p.x, Config.GROUND_Y + 0.65, p.y), body))
 
 
 func _pick_critter_target(c: Dictionary, arrived: bool) -> void:
@@ -1120,12 +1233,12 @@ func _pick_critter_target(c: Dictionary, arrived: bool) -> void:
 		if not _critter_free(p, c):
 			continue
 		var crowded: bool = false
-		var my_r: float = maxf(CRITTER_SEP, float((c.get("body", CRITTER_BODY) as Vector3).x))
+		var my_r: float = float(c.get("sep_r", CRITTER_SEP))
 		for o in _critters:
 			if o == c or str(o["kind"]) == "bird":
 				continue
-			var o_r: float = maxf(CRITTER_SEP, float((o.get("body", CRITTER_BODY) as Vector3).x))
-			if (o["pos"] as Vector2).distance_to(p) < (my_r + o_r) * 0.5:
+			var o_r: float = float(o.get("sep_r", CRITTER_SEP))
+			if (o["pos"] as Vector2).distance_to(p) < (my_r + o_r) * 0.6:
 				crowded = true
 				break
 		if crowded:
@@ -1133,10 +1246,14 @@ func _pick_critter_target(c: Dictionary, arrived: bool) -> void:
 		chosen = p
 		break
 	c["target"] = chosen
-	# arrived=true：走到目标后原地待一会儿再走；false：待够了 / 被挡住，立刻动身
-	c["dwell"] = randf_range(1.5, 6.0) if arrived else 0.0
-	c["speed_jit"] = randf_range(0.88, 1.12)
-	c["trot_t"] = randf_range(2.5, 4.5) if (arrived and randf() < 0.2) else 0.0
+	# arrived=true：走到目标后原地待一会儿（吃草/张望/摆尾），再挑一个错开相位的站姿片段
+	c["dwell"] = randf_range(2.5, 7.5) if arrived else 0.0
+	c["speed_jit"] = randf_range(1.20, 1.48) if str(c["model"]) == "animal_fox.glb" else randf_range(0.92, 1.10)
+	c["trot_t"] = randf_range(1.8, 3.2) if (arrived and randf() < 0.08) else 0.0
+	if arrived:
+		c["idle_suffix"] = _pick_idle_suffix(c)
+		c["idle_seek"] = randf() * 4.5
+		c["idle_speed"] = 0.55 if str(c["model"]) == "animal_fox.glb" else randf_range(0.86, 1.12)
 	c["blocked"] = 0.0
 
 
@@ -1147,9 +1264,8 @@ func _move_critter(c: Dictionary, dt: float) -> void:
 	if float(c["dwell"]) > 0.0:
 		c["dwell"] = float(c["dwell"]) - dt
 		var slow: float = move_toward(float(c["cur_speed"]), 0.0, 1.5 * dt)
-		# 收步时速度掉到动画最低速率（0.45 倍）以下就直接站定，
-		# 否则最后半秒会出现「腿还在迈、身体已经不动」的滑步
-		c["cur_speed"] = 0.0 if slow < float(c["nat_walk"]) * 0.45 else slow
+		# 收步时速度掉到动画最低倍率（0.80 倍）以下就直接站定，杜绝慢动作滑步
+		c["cur_speed"] = 0.0 if slow < float(c["nat_walk"]) * 0.80 else slow
 		c["moving"] = float(c["cur_speed"]) > 0.06
 		if float(c["dwell"]) <= 0.0:
 			_pick_critter_target(c, false)
@@ -1169,10 +1285,9 @@ func _move_critter(c: Dictionary, dt: float) -> void:
 	var trotting: bool = float(c["trot_t"]) > 0.0
 	var nat: float = float(c["nat_run"]) if trotting else float(c["nat_walk"])
 	var v: float = nat * float(c["speed_jit"]) * (0.25 + 0.75 * align)
-	# 速度必须落在动画可表达的区间里（播放速率 0.45~1.9 倍），
-	# 否则宁可让动物走快/走慢一点，也不让它滑步。
-	v = clampf(v, nat * 0.45, nat * 1.9)
-	c["cur_speed"] = maxf(move_toward(float(c["cur_speed"]), v, 1.4 * dt), nat * 0.45)
+	# 速度落在动画可表达的紧致区间（播放速率 0.80~1.65 倍），不出现慢放踱步或抽搐快放
+	v = clampf(v, nat * 0.80, nat * 1.60)
+	c["cur_speed"] = maxf(move_toward(float(c["cur_speed"]), v, 1.4 * dt), nat * 0.80)
 	var step: float = float(c["cur_speed"]) * dt
 	var fwd: Vector2 = Vector2(sin(float(c["yaw"])), cos(float(c["yaw"])))
 	var next_pos: Vector2 = pos + fwd * step
@@ -1191,6 +1306,14 @@ func _move_critter(c: Dictionary, dt: float) -> void:
 			return
 	else:
 		c["blocked"] = 0.0
+	if _player_ref != null:
+		var cp2 := Vector2(_player_ref.global_position.x, _player_ref.global_position.z)
+		var away: Vector2 = next_pos - cp2
+		var dl: float = away.length()
+		if dl < 1.9 and dl > 0.01:
+			var cand: Vector2 = cp2 + away / dl * 1.9
+			if _critter_free(cand, c):
+				next_pos = cand
 	c["pos"] = next_pos
 	c["moving"] = float(c["cur_speed"]) > 0.06
 	if trotting:
@@ -1219,8 +1342,8 @@ func _separate_critters() -> void:
 			var b: Dictionary = _critters[j]
 			if str(b["kind"]) == "bird":
 				continue
-			var ra: float = maxf(CRITTER_SEP, float((a.get("body", CRITTER_BODY) as Vector3).x))
-			var rb: float = maxf(CRITTER_SEP, float((b.get("body", CRITTER_BODY) as Vector3).x))
+			var ra: float = float(a.get("sep_r", CRITTER_SEP))
+			var rb: float = float(b.get("sep_r", CRITTER_SEP))
 			var need: float = (ra + rb) * 0.5
 			var d: Vector2 = (a["pos"] as Vector2) - (b["pos"] as Vector2)
 			var l: float = d.length()
@@ -1240,6 +1363,7 @@ func _separate_critters() -> void:
 
 func _process(delta: float) -> void:
 	var dt: float = minf(delta, MAX_DELTA)
+	_last_dt = maxf(dt, 0.001)
 	_time += dt
 	_night_amount += (_night_target - _night_amount) * minf(1.0, dt * 2.5)
 	_speed_scale = 1.0 - _night_amount * (1.0 - Config.NPC_NIGHT_SPEED_SCALE)
@@ -1253,11 +1377,85 @@ func _process(delta: float) -> void:
 			_update_keeper(h, i, dt)
 		else:
 			_update_walker(h, i, dt)
-		# yaw 平滑转向：旧实现每帧直接赋值，人物会瞬间 180° 掉头
-		h["yaw"] = lerp_angle(float(h["yaw"]), float(h["target_yaw"]), minf(1.0, dt * 7.0))
+		# yaw 平滑转向：行进态的 yaw 由 _advance 与位移同步积分，原地态在这里转向目标朝向
+		var loco_state: String = str(h["state"])
+		if loco_state not in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange"]:
+			h["yaw"] = lerp_angle(float(h["yaw"]), float(h["target_yaw"]), minf(1.0, dt * 6.0))
 	_update_flow_spawner(dt)
 	_separate()
+	_separate_from_player(dt)
 	for c in _critters:
 		_move_critter(c, dt)
 	_separate_critters()
+	_update_top_visibility(dt)
 	_sync_all()
+	_rebuild_ped_cache()
+
+# NPC 不与玩家穿模：走近时推开并检查建筑占位；站立中的路人面向玩家打招呼
+func _separate_from_player(dt: float) -> void:
+	if _player_ref == null:
+		return
+	var ppos: Vector2 = Vector2(_player_ref.global_position.x, _player_ref.global_position.z)
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i]
+		if not bool(h["active"]) or bool(h["ghost"]):
+			continue
+		if str(h["state"]) == "sit":
+			continue
+		var hp: Vector2 = h["pos"]
+		var dvec: Vector2 = hp - ppos
+		var d: float = dvec.length()
+		if d < 1.05 and d > 0.001:
+			var push: Vector2 = dvec / d * (1.05 - d)
+			_try_shift(h, push)
+		elif d < 4.0 and not bool(h["moving"]) and str(h["state"]) in ["idle", "browse", "greet", "hail", "chat"]:
+			h["target_yaw"] = atan2(-dvec.x, -dvec.y)
+
+
+# 俯视视角：选取屏幕中心地面投影附近最近的 N 个活跃行人显示，既保留街面生气又控制 DC
+func _update_top_visibility(dt: float) -> void:
+	_top_vis_timer -= dt
+	if _top_vis_timer > 0.0:
+		return
+	_top_vis_timer = 0.25
+	_top_vis_set.clear()
+	if GameState.view_mode != GameState.ViewMode.TOP:
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cp: Vector3 = cam.global_position
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	var focus := Vector2(cp.x, cp.z)
+	if fwd.y < -0.1:
+		var t: float = -cp.y / fwd.y
+		focus = Vector2(cp.x + fwd.x * t, cp.z + fwd.z * t)
+	var ranked: Array = []
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i]
+		if not bool(h["active"]):
+			continue
+		var hp: Vector2 = h["pos"]
+		var d: float = hp.distance_to(focus)
+		if d < 75.0:
+			ranked.append([d, int(h["id"])])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for k in range(mini(TOP_MAX_VISIBLE_HUMANS, ranked.size())):
+		_top_vis_set[int(ranked[k][1])] = true
+
+
+# 供车流礼让行人：返回非坐非店主幽灵态的行人位置缓存（每帧一次，零重复分配）
+func get_pedestrian_positions() -> PackedVector2Array:
+	return _ped_xz_cache
+
+
+func _rebuild_ped_cache() -> void:
+	_ped_xz_cache.clear()
+	for h in _humans:
+		if not bool(h["active"]):
+			continue
+		if str(h["state"]) == "sit" or bool(h["ghost"]):
+			continue
+		var p: Vector2 = h["pos"]
+		_ped_xz_cache.append(p)
+

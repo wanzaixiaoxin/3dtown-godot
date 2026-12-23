@@ -16,10 +16,12 @@ signal dialog_opened(title: String, body: String, options: Array)
 signal dialog_closed()
 signal dialog_chosen(id: String)
 signal sitting_changed(sitting: bool)
+signal inspector_toggled(open: bool)
 
 enum ViewMode { TOP, FP, AIR }
 
-const SETTINGS_PATH: String = "user://godot_town_settings.json"
+const DEFAULT_SETTINGS_PATH: String = "user://godot_town_settings.json"
+const SETTINGS_PATH: String = DEFAULT_SETTINGS_PATH
 
 var current_time: String = "noon"
 var weather: String = "clear"
@@ -34,10 +36,13 @@ var sound_enabled: bool = true
 var volume: float = 0.75
 var help_open: bool = false
 var dialog_active: bool = false
+var inspector_open: bool = false
 var sitting: bool = false
 var visited: Array[String] = []
 # 自检/截图/基准工具置 false，避免测试切时辰覆盖玩家真实存档
 var persist_enabled: bool = true
+# 默认写用户设置文件；自检可改指到独立临时文件做读写往返测试而不碰玩家存档
+var settings_path: String = DEFAULT_SETTINGS_PATH
 
 var _last_prompt: String = ""
 
@@ -106,6 +111,17 @@ func toggle_minimap() -> void:
 	set_minimap_visible(not minimap_visible)
 
 
+func set_inspector_open(open: bool) -> void:
+	if inspector_open == open:
+		return
+	inspector_open = open
+	inspector_toggled.emit(inspector_open)
+
+
+func toggle_inspector() -> void:
+	set_inspector_open(not inspector_open)
+
+
 func set_help_open(open: bool) -> void:
 	if help_open == open:
 		return
@@ -161,7 +177,7 @@ func choose_dialog(id: String) -> void:
 func save_settings() -> void:
 	if not persist_enabled:
 		return
-	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	var file: FileAccess = FileAccess.open(settings_path, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify({
@@ -179,9 +195,9 @@ func save_settings() -> void:
 
 
 func load_settings() -> void:
-	if not FileAccess.file_exists(SETTINGS_PATH):
+	if not FileAccess.file_exists(settings_path):
 		return
-	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	var file: FileAccess = FileAccess.open(settings_path, FileAccess.READ)
 	if file == null:
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())

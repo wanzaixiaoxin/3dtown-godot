@@ -1,9 +1,10 @@
 # ref: GF1, GF2, GF7, GF8 | 资产库：PBR 贴图 / HDRI 天空 / GLB 模型统一入口
 # 网页版 52 张贴图（22 主 PBR + 30 free_resources）与 8 张 HDRI 的部分迁移
-# 引擎: Godot 4.7.2-stable
+# 引擎: Godot 4.8-stable
 extends Node
 
 const _MODEL_BAKER = preload("res://common/model_baker.gd")
+const _ANIMAL_STYLE = preload("res://npc/animal_style.gd")
 
 const TEX_DIR: String = "res://assets/textures/"
 const HDRI_DIR: String = "res://assets/hdri/"
@@ -158,6 +159,43 @@ func optimize_model_surfaces(node: Node, cache_key: String = "") -> void:
 	_MODEL_BAKER.optimize(node, cache_key)
 
 
+
+var _raw_human_mesh_cache: Dictionary = {}
+var _human_var_mesh_cache: Dictionary = {}
+var _human_shader_mat: ShaderMaterial = null
+
+func _get_character_material() -> ShaderMaterial:
+	if _human_shader_mat == null:
+		_human_shader_mat = ShaderMaterial.new()
+		_human_shader_mat.shader = preload("res://shaders/character.gdshader") as Shader
+	return _human_shader_mat
+
+
+# 获取人物按调色板变体烘焙的共享网格（按 variant["key"] 缓存，同组合跨人共享）
+func get_human_variant_mesh(file: String, roles: Array, palette: Dictionary) -> ArrayMesh:
+	var key: String = file + "|" + str(palette.get("key", "default"))
+	if _human_var_mesh_cache.has(key):
+		return _human_var_mesh_cache[key] as ArrayMesh
+	var src: Mesh = _raw_human_mesh_cache.get(file) as Mesh
+	if src == null:
+		var ps: PackedScene = model(file)
+		if ps == null:
+			return null
+		var tmp: Node = ps.instantiate()
+		var found: Mesh = null
+		for n in tmp.find_children("*", "MeshInstance3D", true, false):
+			if (n as MeshInstance3D).mesh != null:
+				found = (n as MeshInstance3D).mesh
+				break
+		tmp.free()
+		src = found
+		_raw_human_mesh_cache[file] = src
+	if src == null:
+		return null
+	var built: ArrayMesh = _MODEL_BAKER.build_human_variant_mesh(src, roles, palette, _get_character_material())
+	_human_var_mesh_cache[key] = built
+	return built
+
 func hdri(preset: String) -> Texture2D:
 	if not HDRI_SETS.has(preset):
 		return null
@@ -241,23 +279,89 @@ func native_min_y(file: String) -> float:
 		return box.position.y
 	return native_center_y(file) - native_height(file) * 0.5
 
+var _animal_var_mesh_cache: Dictionary = {}
+var _animal_coat_mat: ShaderMaterial = null
+
+# 动物单面合并毛色网格：保留原生顶点色花纹（如奶牛黑白斑）或对丢色模型分面上色，单 Draw Call
+var _animal_scale_fix_cache: Dictionary = {}
+
+# 修复 FBX 导入的动物动画节点缩放轨道与绑定缩放不一致（如哈巴狗 Armature 绑定缩放 0.395、动画关键帧却是 1.0，
+# 导致播放 Idle/Walk 后整只狗被撑大 2.53 倍）。只处理节点轨道（不含骨骼子名称轨道），键值钉回节点当前绑定缩放。
+func fix_animal_node_scale_tracks(inst: Node3D, file: String) -> void:
+	if _animal_scale_fix_cache.has(file):
+		return
+	var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap == null:
+		return
+	var base_n: Node = ap.get_node_or_null(ap.root_node) if not ap.root_node.is_empty() else ap
+	if base_n == null:
+		base_n = ap
+	for a_name in ap.get_animation_list():
+		var an: Animation = ap.get_animation(a_name)
+		if an == null:
+			continue
+		for ti in range(an.get_track_count()):
+			if an.track_get_type(ti) != Animation.TYPE_SCALE_3D:
+				continue
+			var path: NodePath = an.track_get_path(ti)
+			if path.get_subname_count() > 0:
+				continue
+			var tn: Node3D = base_n.get_node_or_null(path) as Node3D
+			if tn == null:
+				tn = ap.get_node_or_null(path) as Node3D
+			if tn == null:
+				continue
+			var bind_s: Vector3 = tn.scale
+			for ki in range(an.track_get_key_count(ti)):
+				an.track_set_key_value(ti, ki, bind_s)
+	_animal_scale_fix_cache[file] = true
+
+
+func get_animal_variant_mesh(file: String) -> ArrayMesh:
+	if _animal_var_mesh_cache.has(file):
+		return _animal_var_mesh_cache[file] as ArrayMesh
+	var ps: PackedScene = model(file)
+	if ps == null:
+		return null
+	var tmp: Node = ps.instantiate()
+	if _animal_coat_mat == null:
+		_animal_coat_mat = ShaderMaterial.new()
+		_animal_coat_mat.shader = preload("res://shaders/animal_coat.gdshader") as Shader
+	var built: ArrayMesh = null
+	for n in tmp.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var overrides: Dictionary = {}
+			if _ANIMAL_STYLE.has_spec(file):
+				overrides = (_ANIMAL_STYLE.SPECS[file] as Dictionary).get("tints", {}) as Dictionary
+			built = _MODEL_BAKER.build_animal_variant_mesh(mi, overrides, _animal_coat_mat)
+			break
+	tmp.free()
+	_animal_var_mesh_cache[file] = built
+	return built
+
+
 # 实例化 GLB，按目标高度自动缩放，并把网格底部对齐到 pos.y。
+# scale_vec 非零时优先使用非均匀三维缩放（先局部缩放再绕 Y 旋转 yaw），底面仍按 scale_vec.y 贴地。
 # target_h <= 0 时按原生尺寸（scale=1）。返回 null 表示模型缺失。
 func instance_model(file: String, parent: Node, pos: Vector3, yaw: float = 0.0,
-		target_h: float = -1.0, pbr_set: String = "") -> Node3D:
+		target_h: float = -1.0, pbr_set: String = "", scale_vec: Vector3 = Vector3.ZERO) -> Node3D:
 	var scene: PackedScene = model(file)
 	if scene == null:
 		return null
 	var node: Node3D = scene.instantiate() as Node3D
 	if node == null:
 		return null
-	var s: float = 1.0
-	if target_h > 0.0:
-		s = target_h / maxf(native_height(file), 0.001)
-	# 底面贴地：减去本地最低点×缩放（fox 等原点在中心的模型尤其关键）
 	var min_y: float = native_min_y(file)
-	node.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
-		pos - Vector3(0.0, min_y * s, 0.0))
+	if scale_vec != Vector3.ZERO:
+		node.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale_vec),
+			pos - Vector3(0.0, min_y * scale_vec.y, 0.0))
+	else:
+		var s: float = 1.0
+		if target_h > 0.0:
+			s = target_h / maxf(native_height(file), 0.001)
+		node.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
+			pos - Vector3(0.0, min_y * s, 0.0))
 	# FBX→GLB 转换后人物/动物材质的 transparency=ALPHA_SCISSOR 且 albedo alpha=0，
 	# 整张网格被 alpha 裁掉 → 角色完全不可见。必须先修透明，再做材质增强，
 	# 否则 sanitize 会用 fix_ 材质覆盖掉 enhance 设的 surface_override（白模顶点色丢失）。

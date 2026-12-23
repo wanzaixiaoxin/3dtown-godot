@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://city/city.tscn" id="2_city"]
@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scenery/scenery.tscn" id="11_scenery"]
 [ext_resource type="PackedScene" path="res://npc/npc.tscn" id="12_npc"]
 [ext_resource type="PackedScene" path="res://interaction/interaction.tscn" id="13_int"]
+[ext_resource type="PackedScene" path="res://inspector/npc_inspector.tscn" id="14_insp"]
 [ext_resource type="PackedScene" path="res://collision/collision.tscn" id="13_collision"]
 
 [node name="Main" type="Node3D"]
@@ -40,3 +41,5 @@ script = ExtResource("1_main")
 [node name="Interaction" parent="." instance=ExtResource("13_int")]
 
 [node name="HUD" parent="." instance=ExtResource("7_hud")]
+
+[node name="NPCInspector" parent="." instance=ExtResource("14_insp")]

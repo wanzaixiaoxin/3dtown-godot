@@ -34,7 +34,10 @@ const ROAD_TOP: float = 0.04
 # 信号灯灯头中心高度 / 三色灯间距（放大到远景也能辨认的尺寸）
 const SIGNAL_HEAD_Y: float = 3.45
 const SIGNAL_LAMP_GAP: float = 0.42
-const SIGNAL_LINES: Array[float] = [-200.0, -100.0, 0.0, 100.0, 200.0]
+# 南北向车行道（axis="z" 行驶，位于 x=line）：±100 主干道与 ±200 次干道，均平行避开 x=0 步行街。
+const Z_LANE_ROADS: Array[float] = [-200.0, -100.0, 100.0, 200.0]
+# 东西向车行道（axis="x" 行驶，位于 z=line）：只走 z=±200 外环干道；z=±100 横穿步行街石板铺装区故不设直行车辆。
+const X_LANE_ROADS: Array[float] = [-200.0, 200.0]
 
 # 6 种车体形状；出租车复用轿车、警车复用 SUV
 const SHAPES: Array[String] = ["sedan", "hatch", "suv", "van", "bus", "truck"]
@@ -172,6 +175,8 @@ var _sig_z_last: int = -1
 var _sig_x_last: int = -1
 var _lamp_night_last: float = -1.0
 var _spec_by_shape: Array[Dictionary] = []
+var _npc_node: Node = null
+var _ped_cache: PackedVector2Array = PackedVector2Array()
 
 
 func _ready() -> void:
@@ -179,13 +184,12 @@ func _ready() -> void:
 	_night_amount = _night_target
 	_allowed = int(round(float(Config.VEHICLE_COUNT) * (1.0 - (1.0 - Config.TRAFFIC_NIGHT_RATIO) * _night_amount)))
 
-	# 车辆走 ±100 / ±200 与 z=0 中央横向道路；x=0 步行街不允许转入。
-	_roads = []
-	for line in Config.TRAFFIC_ROADS:
-		_roads.append(float(line))
+	# 车辆只在 Z_LANE_ROADS（南北向）与 X_LANE_ROADS（东西向外环）直行通行；步行街及横向内街无车辆。
+	_roads = Z_LANE_ROADS.duplicate()
 
 	GameState.time_changed.connect(_on_time_changed)
 	_rng.seed = Config.CITY_SEED + 5151
+	_npc_node = get_parent().get_node_or_null("NPCs")
 	_build_vehicles()
 	await _setup_vehicle_labels()
 	_build_signals()
@@ -561,10 +565,14 @@ func _build_vehicles() -> void:
 	var wheel_mesh: ArrayMesh = _wheel_mesh()
 	for small_node in [_wheels, _rims, _headlights, _taillights, _brakelights, _trim, _extras, _signal_red, _signal_yellow, _signal_green] + _plate_nodes + _badge_nodes:
 		small_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for far_node in [_brakelights, _trim, _extras, _signal_red, _signal_yellow, _signal_green] + _plate_nodes + _badge_nodes:
-		far_node.visibility_range_end = 95.0
+	for far_node in [_brakelights, _trim, _extras] + _plate_nodes + _badge_nodes:
+		far_node.visibility_range_end = 65.0
 		far_node.visibility_range_end_margin = 12.0
 		far_node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for lamp_node in [_signal_red, _signal_yellow, _signal_green]:
+		lamp_node.visibility_range_end = 95.0
+		lamp_node.visibility_range_end_margin = 12.0
+		lamp_node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	_wheel_mm = _new_multimesh(wheel_mesh, Config.VEHICLE_COUNT * 4)
 	_wheels.multimesh = _wheel_mm
 	_wheels.material_override = _plain_material(Color(0.06, 0.06, 0.07, 1.0), 0.92, 0.0)
@@ -602,7 +610,8 @@ func _build_vehicles() -> void:
 	var group_count: Dictionary = {}
 	for i in range(Config.VEHICLE_COUNT):
 		var axis: String = "x" if i % 2 == 1 else "z"
-		var road: float = _roads[(i >> 1) % _roads.size()]
+		var axis_roads: Array[float] = X_LANE_ROADS if axis == "x" else Z_LANE_ROADS
+		var road: float = axis_roads[(i >> 1) % axis_roads.size()]
 		var dir: int = 1 if (i % 4) < 2 else -1
 		var gkey: String = "%s_%d_%d" % [axis, int(road), dir]
 		var slot: int = int(group_count.get(gkey, 0))
@@ -633,15 +642,16 @@ func _build_vehicles() -> void:
 			paint = Config.VEHICLE_PAINT_BUS[rng.randi_range(0, Config.VEHICLE_PAINT_BUS.size() - 1)]
 		var cargo_color: Color = Config.VEHICLE_PAINT_CARGO[rng.randi_range(0, Config.VEHICLE_PAINT_CARGO.size() - 1)]
 
+		var p_init: float = _spawn_p(int(plan["slot"]), int(group_count[plan["gkey"]]))
 		_vehicles.append({
 			"type": ti, "kind": kind, "shape": shape, "local": cursor[shape],
 			"axis": axis, "road": road, "dir": dir, "lane": lane,
-			"p": _spawn_p(int(plan["slot"]), int(group_count[plan["gkey"]])),
+			"p": p_init,
 			"speed": 2.0 + float(i % 4), "target": speed,
 			"size": spec["size"], "paint": paint, "cargo_color": cargo_color,
 			"plate_type": _plate_type_for(kind, i), "brand": _brand_for(kind, i),
 			"plate_local": 0, "brand_local": 0,
-			"turn": null, "rx": 0.0, "rz": 0.0, "ryaw": 0.0, "brake": false,
+			"turn": null, "rx": 0.0, "rz": 0.0, "ryaw": 0.0, "brake": false, "committed": false, "stop_hold": false, "hold_cross": -9999.0,
 			"brake_vis": false, "hidden_out": false,
 		})
 		cursor[shape] += 1
@@ -655,6 +665,44 @@ func _build_vehicles() -> void:
 		var sz: Vector3 = _vehicles[i]["size"]
 		_hw[i] = sz.x * 0.5
 		_hl[i] = sz.z * 0.5
+
+	# 出生点防重叠：按车辆顺序在期望位置附近微调，保证任意两车（含跨向路口处）初始包围盒留有余量
+	var placed: Array = []
+	for i in range(total):
+		var v: Dictionary = _vehicles[i]
+		var axis: String = str(v["axis"])
+		var road: float = float(v["road"])
+		var dir_v: int = int(v["dir"])
+		var off_v: float = _lane_offset(road, int(v["lane"]))
+		var p0_want: float = float(v["p"])
+		var chosen_p: float = p0_want
+		var found_p: bool = false
+		for k in range(120):
+			var step_d: float = float((k + 1) / 2) * 5.0 * (1.0 if k % 2 == 0 else -1.0)
+			var cand: float = p0_want + step_d
+			if absf(cand) > 230.0:
+				continue
+			var pose_c: Vector3 = _pose(axis, road, dir_v, off_v, cand)
+			var yaw_c: float = _yaw_of(axis, dir_v)
+			var hw_c: float = _hw[i]
+			var hl_c: float = _hl[i]
+			var ok: bool = true
+			for p_it in placed:
+				var pd: Dictionary = p_it as Dictionary
+				if not _obb_clear(pose_c.x, pose_c.z, yaw_c, hw_c, hl_c,
+						float(pd["x"]), float(pd["z"]), float(pd["yaw"]), float(pd["hw"]), float(pd["hl"]), 1.4):
+					ok = false
+					break
+			if ok:
+				chosen_p = cand
+				found_p = true
+				break
+		if not found_p:
+			chosen_p = p0_want
+		v["p"] = chosen_p
+		v["clearing"] = false
+		var pf: Vector3 = _pose(axis, road, dir_v, off_v, chosen_p)
+		placed.append({"x": pf.x, "z": pf.z, "yaw": _yaw_of(axis, dir_v), "hw": _hw[i], "hl": _hl[i]})
 
 
 func _setup_vehicle_labels() -> void:
@@ -784,8 +832,8 @@ func _label_background(color: Color) -> StyleBoxFlat:
 func _build_signals() -> void:
 	_signals = []
 	var zs: float = Config.STOP_LINE_OFFSET
-	for v in SIGNAL_LINES:
-		for h in SIGNAL_LINES:
+	for v in Z_LANE_ROADS:
+		for h in X_LANE_ROADS:
 			var wv: float = Config.road_width(v)
 			var wh: float = Config.road_width(h)
 			# 四个进口方向各立一盏，灯头朝向迎面来车（立在停止线右侧）
@@ -925,66 +973,40 @@ func _hide(mm: MultiMesh, index: int) -> void:
 
 # ---------- 行驶逻辑 ----------
 
-func _begin_turn(v: Dictionary, cross: float, rng: RandomNumberGenerator) -> void:
-	var old_axis: String = str(v["axis"])
-	var old_road: float = float(v["road"])
-	var old_dir: int = int(v["dir"])
-	var old_off: float = _lane_offset(old_road, int(v["lane"]))
-	var from: Vector3 = _pose(old_axis, old_road, old_dir, old_off, float(v["p"]))
 
-	var new_axis: String = "x" if old_axis == "z" else "z"
-	var new_dir: int = 1 if rng.randf() < 0.5 else -1
-	var new_lane: int = _pick_lane(cross, rng)
-	var new_off: float = _lane_offset(cross, new_lane)
-	var old_w: float = Config.road_width(old_road)
-	var new_p: float = old_road + float(new_dir) * (old_w * 0.5 + 6.0)
-	var to: Vector3 = _pose(new_axis, cross, new_dir, new_off, new_p)
-
-	# 二次贝塞尔：控制点取两条车道线的交点，转弯才是圆弧而不是斜切
-	var corner: Vector3 = Vector3(from.x, 0.0, to.z) if old_axis == "z" else Vector3(to.x, 0.0, from.z)
-	var length: float = from.distance_to(corner) + corner.distance_to(to)
-	v["turn"] = {
-		"t": 0.0,
-		"dur": maxf(0.9, length / maxf(float(v["speed"]), 3.5)),
-		"p0": from, "p1": corner, "p2": to,
-		"axis": new_axis, "road": cross, "dir": new_dir, "lane": new_lane, "p": new_p,
-	}
-	v["rx"] = from.x
-	v["rz"] = from.z
-	v["ryaw"] = _yaw_of(old_axis, old_dir)
-
-
-func _advance_turn(v: Dictionary, dt: float) -> void:
-	var turn: Dictionary = v["turn"]
-	turn["t"] = float(turn["t"]) + dt / float(turn["dur"])
-	var t: float = clampf(float(turn["t"]), 0.0, 1.0)
-	var p0: Vector3 = turn["p0"]
-	var p1: Vector3 = turn["p1"]
-	var p2: Vector3 = turn["p2"]
-	var a: float = (1.0 - t) * (1.0 - t)
-	var b: float = 2.0 * (1.0 - t) * t
-	var c: float = t * t
-	var pos: Vector3 = p0 * a + p1 * b + p2 * c
-	var tangent: Vector3 = (p1 - p0) * (2.0 * (1.0 - t)) + (p2 - p1) * (2.0 * t)
-	v["rx"] = pos.x
-	v["rz"] = pos.z
-	if tangent.length() > 0.001:
-		# 车头跟随轨迹切线，方向不再突变
-		v["ryaw"] = atan2(tangent.x, tangent.z)
-	if t >= 1.0:
-		v["axis"] = turn["axis"]
-		v["road"] = turn["road"]
-		v["dir"] = turn["dir"]
-		v["lane"] = turn["lane"]
-		v["p"] = turn["p"]
-		v["turn"] = null
-		v["speed"] = maxf(2.5, float(v["speed"]) * 0.75)
+# 地面两有向矩形（车）是否保持至少 gap 间距不重叠。pyaw/qyaw 为车头 yaw（局部前向 (sin, cos)）。
+# 地面两有向矩形（车）是否保持至少 gap 间距不重叠（出生点布置使用）。
+func _obb_clear(px: float, pz: float, pyaw: float, phw: float, phl: float,
+		qx: float, qz: float, qyaw: float, qhw: float, qhl: float, gap: float) -> bool:
+	var pfx: float = sin(pyaw)
+	var pfz: float = cos(pyaw)
+	var prx: float = pfz
+	var prz: float = -pfx
+	var qfx: float = sin(qyaw)
+	var qfz: float = cos(qyaw)
+	var qrx: float = qfz
+	var qrz: float = -qfx
+	var dx: float = qx - px
+	var dz: float = qz - pz
+	for k in range(4):
+		var ax_x: float = prx if k == 0 else (pfx if k == 1 else (qrx if k == 2 else qfx))
+		var ax_z: float = prz if k == 0 else (pfz if k == 1 else (qrz if k == 2 else qfz))
+		var center_d: float = absf(dx * ax_x + dz * ax_z)
+		var ra: float = absf(prx * ax_x + prz * ax_z) * phw + absf(pfx * ax_x + pfz * ax_z) * phl
+		var rb: float = absf(qrx * ax_x + qrz * ax_z) * qhw + absf(qfx * ax_x + qfz * ax_z) * qhl
+		if center_d >= ra + rb + gap:
+			return true
+	return false
 
 
 const _LANE_STEPS: Array[int] = [-1, 0, 1]
 
+# 直行信号干道更新：车辆只在固定道路上直行（到城界折返），无随机转弯穿插。
+# 步行街保护是几何级保证：纵向车 x≈±100/±200，横向车 z≈±200（在 |z|<175 石板铺装之外过 x=0）。
 func _update_vehicles(dt: float) -> void:
 	var n: int = mini(_allowed, _vehicles.size())
+	if _npc_node != null and _npc_node.has_method("get_pedestrian_positions"):
+		_ped_cache = _npc_node.call("get_pedestrian_positions") as PackedVector2Array
 	_grid.clear()
 	for b in range(_buckets_used):
 		(_buckets[b] as Array).clear()
@@ -993,19 +1015,13 @@ func _update_vehicles(dt: float) -> void:
 	var sig_x: int = Config.signal_state("x", _time)
 	for j in range(n):
 		var other: Dictionary = _vehicles[j]
-		var pose: Vector3
-		var yaw: float
-		if other["turn"] != null:
-			pose = Vector3(float(other["rx"]), 0.0, float(other["rz"]))
-			yaw = float(other["ryaw"])
-		else:
-			var oaxis: String = other["axis"]
-			var odir: int = int(other["dir"])
-			var oroad: float = other["road"]
-			var olane: int = int(other["lane"])
-			var ooff: float = (5.25 if olane == 1 else (1.75 if olane == 0 else 5.25)) if absf(oroad) <= 100.01 else 1.75
-			pose = Vector3(oroad - ooff * float(odir), 0.0, float(other["p"])) if oaxis == "z" else Vector3(float(other["p"]), 0.0, oroad + ooff * float(odir))
-			yaw = (0.0 if odir > 0 else PI) if oaxis == "z" else (PI * 0.5 if odir > 0 else -PI * 0.5)
+		var oaxis: String = str(other["axis"])
+		var odir: int = int(other["dir"])
+		var oroad: float = float(other["road"])
+		var olane: int = int(other["lane"])
+		var ooff: float = _lane_offset(oroad, olane)
+		var pose: Vector3 = _pose(oaxis, oroad, odir, ooff, float(other["p"]))
+		var yaw: float = _yaw_of(oaxis, odir)
 		_poses[j] = pose
 		_fwds[j] = Vector3(sin(yaw), 0.0, cos(yaw))
 		var cell := Vector2i(floori(pose.x / 12.0), floori(pose.z / 12.0))
@@ -1020,41 +1036,54 @@ func _update_vehicles(dt: float) -> void:
 
 	for i in range(n):
 		var v: Dictionary = _vehicles[i]
-		if v["turn"] != null:
-			_advance_turn(v, dt)
-			continue
-
+		var axis: String = str(v["axis"])
+		var road: float = float(v["road"])
+		var direction: int = int(v["dir"])
 		var target: float = float(v["target"])
-		var dist: float = 1.0e9
-		var cross: float = 0.0
+		var braking: bool = false
+		var half_l: float = _hl[i]
+		var half_w: float = _hw[i]
 		var vp: float = float(v["p"])
-		var dir_nxt: int = int(v["dir"])
-		for line in SIGNAL_LINES:
-			var dline: float = (line - vp) * float(dir_nxt)
+		# 本车行驶方向上真正有横向/纵向对向车流交叉的信号道路列表
+		var cross_roads: Array[float] = X_LANE_ROADS if axis == "z" else Z_LANE_ROADS
+		var cross: float = 0.0
+		var dist: float = 1.0e9
+		for line in cross_roads:
+			var dline: float = (line - vp) * float(direction)
 			if dline > 0.5 and dline < dist:
 				dist = dline
 				cross = line
-		var box_half: float = Config.road_width(cross) * 0.5
-		var vsize: Vector3 = v["size"]
-		var half_l: float = _hl[i]
-		# 停止线在路口框外 STOP_LINE_OFFSET 处，再加半个车长
+		var has_cross: bool = dist < 1e8
+		var box_half: float = Config.road_width(cross) * 0.5 if has_cross else 5.5
 		var stop_dist: float = box_half + Config.STOP_LINE_OFFSET + half_l + 0.4
-		var axis: String = v["axis"]
 		var state: int = sig_z if axis == "z" else sig_x
-		var braking: bool = false
 
-		if state != 0:
-			if dist > box_half and dist <= stop_dist:
-				target = 0.0
-				braking = true
-			elif dist > stop_dist and dist < stop_dist + 14.0:
-				target = minf(target, maxf(0.0, (dist - stop_dist) * 1.2))
-				braking = true
+		var near_cross_d: float = 1e9
+		for line2 in cross_roads:
+			var ad: float = absf(vp - float(line2))
+			if ad < near_cross_d:
+				near_cross_d = ad
+		var in_box: bool = near_cross_d < Config.road_width(cross) * 0.5 + half_l + 0.4 if has_cross else false
 
-		# 跟车：空间避让。任何落在本车「前方走廊」内的车都算前车（含正在转弯的车），
-		# 不再只比对同车道编号 —— 旧实现会漏掉转弯车与邻车道加宽车，造成穿模。
-		var half_w: float = _hw[i]
-		var direction: int = int(v["dir"])
+		# 信号刹车：黄/红灯在框外按 sqrt(2*a*d) 有限时间收敛律刹停，停稳后目标速度恒为 0，绝不蠕动进路口；
+		# 黄灯刚亮已越线太近（需减速度 >5.0m/s²）的车直接通过路口，由 1.5s 全红窗保证它先清空路口。
+		# 锁存停线控制：进入停线制动区的车锁存本路口 cross，在黄/红灯期间一直刹停并限幅到停线点（不怕浮点临界抖动）；
+		# 绿灯或驶离本路口后自动解锁。黄/红灯亮起时已过停线超过 0.9m 的车不锁存，直接驶入框内清空（其保险杠仍在斑马线外）。
+		var to_stop: float = (dist - stop_dist) if has_cross else 0.0
+		var holding: bool = false
+		if state != 0 and has_cross and not in_box:
+			var prev_hc: float = float(v.get("hold_cross", -9999.0))
+			if bool(v.get("stop_hold", false)) and absf(cross - prev_hc) < 0.01:
+				holding = true
+			elif to_stop > -0.9 and to_stop < 26.0:
+				holding = true
+		v["stop_hold"] = holding
+		if holding:
+			v["hold_cross"] = cross
+			target = minf(target, sqrt(maxf(0.0, 7.0 * maxf(to_stop, 0.0))))
+			braking = true
+
+		# 跟车：空间网格走廊避让（在框内忽略横向车，避免停在路口内与横穿车互顶）
 		var my_fwd: Vector3 = _fwds[i]
 		var my_right := Vector3(my_fwd.z, 0.0, -my_fwd.x)
 		var my_pose: Vector3 = _poses[i]
@@ -1068,6 +1097,9 @@ func _update_vehicles(dt: float) -> void:
 				for j in (_buckets[slot] as Array):
 					if j == i:
 						continue
+					# 走廊跟车只管同道路同轴车辆；横向车交给信号相位与停线规则，避免在路口半途停车让车头探入横道
+					if str(_vehicles[j]["axis"]) != axis or absf(float(_vehicles[j]["road"]) - road) > 1.0:
+						continue
 					var rel: Vector3 = _poses[j] - my_pose
 					var ahead: float = rel.dot(my_fwd)
 					if ahead <= 0.0 or ahead > 34.0:
@@ -1075,27 +1107,80 @@ func _update_vehicles(dt: float) -> void:
 					var lateral: float = absf(rel.dot(my_right))
 					if lateral > half_w + _hw[j] + 0.35:
 						continue
-					if _fwds[j].dot(my_fwd) < -0.3 and float(_vehicles[j]["speed"]) > 1.0:
-						continue
 					var gap: float = ahead - half_l - _hl[j]
 					if gap < 10.6:
 						target = minf(target, maxf(0.0, (gap - 2.6) * 1.4))
 						if gap < 4.6:
 							braking = true
 
-		v["brake"] = braking or float(v["speed"]) < 0.6
+		# 礼让行人：前方走廊（车宽+人体余量）内有行人时提前减速刹停
+		var ped_n: int = _ped_cache.size()
+		if ped_n > 0 and not braking:
+			for pi in range(ped_n):
+				var ped: Vector2 = _ped_cache[pi]
+				var rx: float = ped.x - my_pose.x
+				var rz: float = ped.y - my_pose.z
+				if absf(rx) > 22.0 or absf(rz) > 22.0:
+					continue
+				var ahead: float = rx * my_fwd.x + rz * my_fwd.z
+				if ahead < half_l - 0.3 or ahead > 15.0:
+					continue
+				var lat: float = absf(rx * my_right.x + rz * my_right.z)
+				if lat > half_w + 0.55:
+					continue
+				var clear_d: float = ahead - half_l
+				if clear_d < 5.5:
+					target = 0.0
+					braking = true
+				elif clear_d < 10.5:
+					target = minf(target, maxf(0.0, (clear_d - 5.5) * 1.2))
+					braking = true
+
+		v["brake"] = braking or target <= 0.05 or float(v["speed"]) < 0.6
 		v["speed"] = float(v["speed"]) + (target - float(v["speed"])) * minf(1.0, dt * 3.0)
-		v["p"] = float(v["p"]) + float(v["speed"]) * float(v["dir"]) * dt
+		var np: float = vp + float(v["speed"]) * float(direction) * dt
+		var n_off: float = _lane_offset(road, int(v["lane"]))
+		var nx: float = (road - n_off * float(direction)) if axis == "z" else np
+		var nz: float = np if axis == "z" else (road + n_off * float(direction))
+		if Config.in_pedestrian_zone(nx, nz):
+			v["speed"] = 0.0
+			v["brake"] = true
+		else:
+			# 停止线硬限幅：红灯/黄灯框外刹停时，本帧沿行驶方向的位移不超过车头到停线目标点距离，零过冲
+			if holding:
+				var remain_s: float = maxf(0.0, dist - stop_dist)
+				var moved: float = (np - vp) * float(direction)
+				if moved > remain_s:
+					np = vp + float(direction) * remain_s
+			v["p"] = np
 
-		# 步行街只直行通过，不允许车辆转入。
-		if dist <= box_half and state == 0 and Config.is_traffic_road(cross) and _rng.randf() < Config.TRAFFIC_TURN_PROB:
-			_begin_turn(v, cross, _rng)
-
-		# 出城折返，保持路上车辆总数恒定
+		# 城界回绕：同车道、同方向传送回远端起点（不翻转 dir 导致横向跳道撞对向车），落点 13m 内有车则稍等
 		if absf(float(v["p"])) > 236.0:
-			v["p"] = signf(float(v["p"])) * 234.0
-			v["dir"] = -direction
-			v["speed"] = 1.5
+			# 同车道同向回绕：在远端 [214, 230] 带内挑一个与其他车包围盒不重叠的落点，避免压车重叠
+			var wsign: float = -signf(float(v["p"]))
+			var my_yaw_w: float = _yaw_of(axis, direction)
+			for wk in range(15):
+				var wv: float = wsign * (222.0 + float(wk) * 0.7)
+				var woff: float = _lane_offset(road, int(v["lane"]))
+				var wp3: Vector3 = _pose(axis, road, direction, woff, wv)
+				var ok_w: bool = true
+				for j in range(n):
+					if j == i:
+						continue
+					var ov_w: Dictionary = _vehicles[j]
+					var oroad_w: float = float(ov_w["road"])
+					var odir_w: int = int(ov_w["dir"])
+					var op3: Vector3 = _pose(str(ov_w["axis"]), oroad_w, odir_w, _lane_offset(oroad_w, int(ov_w["lane"])), float(ov_w["p"]))
+					if absf(op3.x - wp3.x) > 24.0 or absf(op3.z - wp3.z) > 24.0:
+						continue
+					var oyaw_w: float = _yaw_of(str(ov_w["axis"]), odir_w)
+					if not _obb_clear(wp3.x, wp3.z, my_yaw_w, half_w, half_l, op3.x, op3.z, oyaw_w, _hw[j], _hl[j], 6.0):
+						ok_w = false
+						break
+				if ok_w:
+					v["p"] = wv
+					v["speed"] = clampf(float(v["speed"]), 2.5, 4.0)
+					break
 
 
 func _apply_lamp_energy() -> void:

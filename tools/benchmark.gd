@@ -15,6 +15,7 @@ var _main_instance: Node = null
 func _ready() -> void:
 	GameState.persist_enabled = false
 	GameState.adaptive = false
+	Engine.max_fps = 0
 	var preset: String = "night"
 	var custom_scale: bool = false
 	var args: PackedStringArray = OS.get_cmdline_user_args()

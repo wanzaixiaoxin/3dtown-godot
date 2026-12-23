@@ -10,19 +10,15 @@ var _player: CharacterBody3D
 var _cam_rig: Node3D
 var _interact: Node3D
 var _traffic: Node
-var _settings_before: String = ""
 var _suite_completed: bool = false
 
 
 func _ready() -> void:
 	# 在任何状态修改前读取设置文件快照，结束时确认测试零落盘污染
-	var s_path: String = GameState.SETTINGS_PATH
-	if FileAccess.file_exists(s_path):
-		var f0: FileAccess = FileAccess.open(s_path, FileAccess.READ)
-		_settings_before = f0.get_as_text()
-		f0.close()
 	GameState.persist_enabled = false
+	GameState.settings_path = "user://_self_test_settings_tmp.json"
 	GameState.adaptive = false
+	Engine.max_fps = 0
 	Config.apply_pixel_scale(Config.PIXEL_SCALE_DEFAULT)
 
 	_main = (load("res://main/main.tscn") as PackedScene).instantiate()
@@ -71,6 +67,7 @@ func _run_suite() -> void:
 	_check(features.has("4.8"), "Engine feature baseline is 4.8")
 	_check(FileAccess.file_exists("res://shaders/town_sky.gdshader"), "shaders/town_sky.gdshader exists")
 	_check(FileAccess.file_exists("res://shaders/pond_fish.gdshader"), "shaders/pond_fish.gdshader exists")
+	_check(int(ProjectSettings.get_setting("application/run/max_fps", 0)) == 60, "Default gameplay FPS cap is 60 to curb GPU fan noise without cutting visual settings")
 
 	# 2. 状态隔离：set_time / set_weather 在 persist_enabled=false 时不写盘，且信号正确分发
 	GameState.set_time("afternoon")
@@ -189,6 +186,109 @@ func _run_suite() -> void:
 		_interact.set("_best", {"kind": "pet", "node": ground_animal})
 		_check(_interact.try_interact(), "Petting ground animal succeeds")
 
+	# 11b. 人物换装多样性、材质粗糙度编码与俯视可见性
+	var humans_root: Node = _main.get_node("NPCs/RealHumans")
+	var uniq_meshes: Dictionary = {}
+	var alpha_min: float = 1.0
+	var alpha_max: float = 0.0
+	for ch in humans_root.get_children():
+		var mis: Array = ch.find_children("*", "MeshInstance3D", true, false)
+		for m_node in mis:
+			var mesh: Mesh = (m_node as MeshInstance3D).mesh
+			if mesh != null:
+				uniq_meshes[mesh.get_instance_id()] = true
+				var cols: PackedColorArray = mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+				if cols.size() > 0:
+					for cc in cols:
+						alpha_min = minf(alpha_min, cc.a)
+						alpha_max = maxf(alpha_max, cc.a)
+	_check(uniq_meshes.size() >= 15, "Human outfit variant meshes >= 15 unique (anti-clone), got %d" % uniq_meshes.size())
+	_check(alpha_max - alpha_min > 0.3, "Character vertex alpha encodes varied roughness (skin vs cloth)")
+
+	# 俯视下不能全员消失（原 3D 相机高度阈值 bug 导致 TOP 街面空无一人）
+	GameState.set_view(GameState.ViewMode.TOP)
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null:
+		cam.global_position = Vector3(0.0, 60.0, 20.0)
+		cam.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
+	npc_node_set_vis_timer(_main.get_node("NPCs"))
+	for i in range(4):
+		await get_tree().process_frame
+	var vis_humans: int = 0
+	for ch in humans_root.get_children():
+		if (ch as Node3D).visible:
+			vis_humans += 1
+	npc_node_set_vis_timer(_main.get_node("NPCs"))
+	await get_tree().process_frame
+	vis_humans = 0
+	for ch in humans_root.get_children():
+		if (ch as Node3D).visible:
+			vis_humans += 1
+	_check(vis_humans >= 1 and vis_humans <= 3, "Pedestrians visible in TOP view with cap, count=%d" % vis_humans)
+
+	# 行人避让玩家：把一名非 ghost 行人放在玩家正前方 0.35m，调用分离后距离增大
+	var npc_node: Node = _main.get_node("NPCs")
+	var hs: Array = npc_node.get("_humans")
+	var test_h: Dictionary = {}
+	for hh in hs:
+		if bool(hh["active"]) and not bool(hh["ghost"]) and str(hh["state"]) != "sit":
+			test_h = hh
+			break
+	if not test_h.is_empty():
+		_player.global_position = Vector3(0.0, 1.0, 50.0)
+		test_h["pos"] = Vector2(0.0, 50.35)
+		npc_node.call("_separate_from_player", 0.016)
+		_check((test_h["pos"] as Vector2).distance_to(Vector2(0.0, 50.0)) > 0.5, "NPC steps aside from player instead of clipping")
+
+	# 车辆礼让行人：将一名行人放到活动直行车辆正前方 6m 走廊内，车辆进入刹车状态
+	var vehs: Array = _traffic.get("_vehicles")
+	var placed_car_test: bool = false
+	for i in range(mini(20, vehs.size())):
+		var v: Dictionary = vehs[i]
+		if i < int(_traffic.get("_allowed")) and v["turn"] == null:
+			var road: float = float(v["road"])
+			var lane_i: int = int(v["lane"])
+			var off: float = _traffic.call("_lane_offset", road, lane_i)
+			var dir_v: int = int(v["dir"])
+			var axis_v: String = str(v["axis"])
+			var vp_now: float = float(v["p"])
+			var car_pose: Vector3 = _traffic.call("_pose", axis_v, road, dir_v, off, vp_now)
+			var yaw_v: float = _traffic.call("_yaw_of", axis_v, dir_v)
+			var fwd_v := Vector3(sin(yaw_v), 0.0, cos(yaw_v))
+			var ahead_pt: Vector3 = car_pose + fwd_v * (float(v["size"].z) * 0.5 + 3.2)
+			if test_h.is_empty():
+				break
+			test_h["pos"] = Vector2(ahead_pt.x, ahead_pt.z)
+			test_h["ghost"] = false
+			test_h["state"] = "walk"
+			npc_node.call("_rebuild_ped_cache")
+			_traffic.call("_update_vehicles", 0.05)
+			placed_car_test = true
+			_check(bool(v["brake"]), "Vehicle yields and brakes for pedestrian ahead")
+			break
+	_check(placed_car_test, "Found active straight vehicle for pedestrian-yield test")
+
+	# 11c. 坐姿片段真实进入并坐稳（非 idle 站桩）；确保在 FP 模式下且节点可见
+	if not test_h.is_empty():
+		GameState.set_view(GameState.ViewMode.FP)
+		test_h["pos"] = Vector2(_player.global_position.x + 0.6, _player.global_position.z + 2.0)
+		test_h["state"] = "sit"
+		test_h["state_t"] = 20.0
+		test_h["moving"] = false
+		test_h["sit_lift"] = 0.03
+		for i in range(500):
+			await get_tree().process_frame
+			var sn_tmp: Node3D = (((npc_node.get("_human_nodes") as Dictionary)[int(test_h["id"])] as Dictionary)["node"] as Node3D)
+			var sap_tmp: AnimationPlayer = sn_tmp.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if sap_tmp != null and str(sap_tmp.current_animation).to_lower().contains("sitting") and absf(sap_tmp.speed_scale) < 0.001:
+				break
+		var s_node: Node3D = (((npc_node.get("_human_nodes") as Dictionary)[int(test_h["id"])] as Dictionary)["node"] as Node3D)
+		var sap: AnimationPlayer = s_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		_check(sap != null and str(sap.current_animation).to_lower().contains("sitting") and sap.current_animation_position >= 1.0, "NPC in sit state plays Sitting clip (state=%s anim=%s vis=%s act=%s playing=%s spd=%.2f same_ap=%s clips=%d)" % [str(test_h["state"]), str(sap.current_animation) if sap else "NO_AP", str(s_node.visible), str(test_h["active"]), str(sap.is_playing()) if sap else "?", sap.speed_scale if sap else -1.0, str(sap == (((npc_node.get("_human_nodes") as Dictionary)[int(test_h["id"])] as Dictionary).get("anim"))), sap.get_animation_list().size() if sap else -1])
+		test_h["state"] = "stroll"
+		test_h["state_t"] = 5.0
+		test_h["sit_lift"] = 0.0
+
 	# 12. 地标足迹自动打卡（去一个离池塘/店都远的地标）
 	GameState.set_view(GameState.ViewMode.FP)
 	var lm_school: Dictionary = Config.MAP_LANDMARKS[1]
@@ -197,6 +297,106 @@ func _run_suite() -> void:
 	_check(_interact.has_method("_check_landmark_visit"), "Landmark visit method exists")
 	_interact.call("_check_landmark_visit")
 	_check(GameState.visited.has(str(lm_school["id"])), "Landmark footprint recorded on arrival")
+
+	# 13. NPC 观察室：开关隔离城市、换装/多人/动作/暂停单步、恢复场景状态
+	var insp: Node = _main.get_node_or_null("NPCInspector")
+	_check(insp != null, "NPCInspector node present in main scene")
+	if insp != null:
+		_check(not bool(insp.is_active()), "NPCInspector starts closed in embedded mode")
+		GameState.set_inspector_open(true)
+		for i in range(12):
+			await get_tree().process_frame
+		_check(GameState.inspector_open and bool(insp.is_active()), "Inspector opens via GameState signal")
+		_check(not (_main.get_node("City") as Node3D).visible and not (_main.get_node("HUD") as CanvasLayer).visible, "City and main HUD hidden while inspector active")
+		_check(int(insp.actor_count()) == 1, "Inspector starts with 1 actor on stage")
+		insp.select_model_index(1)
+		_check(str((insp.current_actors()[0] as Dictionary)["file"]) == "char_female_casual.glb", "Inspector switches model to female casual")
+		insp.toggle_compare()
+		_check(int(insp.actor_count()) == 3, "Inspector 3-person comparison spawns 3 actors")
+		insp.toggle_compare()
+		_check(int(insp.actor_count()) == 1, "Inspector toggles back to single actor")
+		_check(bool(insp.play_preset_clip("walk")), "Inspector play_preset_clip walk finds a clip")
+		insp.set_playback_speed(0.5)
+		var a0: Dictionary = insp.current_actors()[0]
+		var ap0: AnimationPlayer = a0["ap"] as AnimationPlayer
+		_check(absf(ap0.speed_scale - 0.5) < 0.001, "Inspector speed scale applied to AnimationPlayer")
+		insp.toggle_pause()
+		_check(absf(ap0.speed_scale) < 0.001, "Inspector pause freezes AnimationPlayer via speed_scale=0")
+		insp.step_frame(0.2)
+		_check(ap0.current_animation_position > 0.01, "Inspector step_frame advances clip while paused")
+		insp.select_model_index(4)
+		_check(not bool((insp.current_actors()[0] as Dictionary)["human"]), "Inspector switches to animal model")
+		insp.select_model_index(0)
+		GameState.set_inspector_open(false)
+		for i in range(6):
+			await get_tree().process_frame
+		_check(not GameState.inspector_open and not bool(insp.is_active()), "Inspector closes via Esc/state signal")
+		_check((_main.get_node("City") as Node3D).visible and (_main.get_node("HUD") as CanvasLayer).visible, "City and main HUD visibility restored on exit")
+		_check((_main.get_node("NPCs") as Node).is_processing(), "NPC processing restored after inspector exit")
+
+	# 12. 步行街禁车与交通信号互斥、快进模拟零侵入
+	_check(not Config.is_traffic_road(0.0) and not Config.TRAFFIC_ROADS.has(0.0), "x=0 pedestrian street excluded from TRAFFIC_ROADS")
+	var z_lr: Array = _traffic.get("Z_LANE_ROADS")
+	var x_lr: Array = _traffic.get("X_LANE_ROADS")
+	_check(not z_lr.has(0.0) and not x_lr.has(0.0), "Traffic lane road lists contain no 0-axis road")
+	var sig_overlap: int = 0
+	for st_i in range(64):
+		var st_t: float = float(st_i) * 0.25
+		if Config.signal_state("z", st_t) == 0 and Config.signal_state("x", st_t) == 0:
+			sig_overlap += 1
+	_check(sig_overlap == 0, "Signal phases never give green to both axes simultaneously")
+	_traffic.set_process(false)
+	var sim_zone_hits: int = 0
+	var sim_paving_hits: int = 0
+	var t_base: float = float(_traffic.get("_time"))
+	var dt_sim: float = 1.0 / 30.0
+	for s_i in range(900):
+		_traffic.set("_time", t_base + float(s_i) * dt_sim)
+		_traffic.call("_update_vehicles", dt_sim)
+		var vs: Array = _traffic.get("_vehicles")
+		var n_act: int = mini(int(_traffic.get("_allowed")), vs.size())
+		for vi in range(n_act):
+			var vv: Dictionary = vs[vi]
+			var v_axis: String = str(vv["axis"])
+			var v_road: float = float(vv["road"])
+			var v_off: float = float(_traffic.call("_lane_offset", v_road, int(vv["lane"])))
+			var vp3: Vector3 = _traffic.call("_pose", v_axis, v_road, int(vv["dir"]), v_off, float(vv["p"])) as Vector3
+			if Config.in_pedestrian_zone(vp3.x, vp3.z):
+				sim_zone_hits += 1
+			if absf(vp3.x) < 15.0 and absf(vp3.z) < 176.0:
+				sim_paving_hits += 1
+	_traffic.set_process(true)
+	_check(sim_zone_hits == 0 and sim_paving_hits == 0, "30s vehicle fast-forward: zero entries into pedestrian zone or stone paving")
+
+	# 13. 动物分面补色、单面合并与离路生长验证
+	var fox_mesh: ArrayMesh = Assets.get_animal_variant_mesh("animal_fox.glb") as ArrayMesh
+	var bird_mesh: ArrayMesh = Assets.get_animal_variant_mesh("animal_bird.glb") as ArrayMesh
+	_check(fox_mesh != null and fox_mesh.get_surface_count() == 1 and bird_mesh != null and bird_mesh.get_surface_count() == 1, "Fox and bird coat meshes merged into single draw-call surface")
+	if fox_mesh != null:
+		var fcols: PackedColorArray = fox_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var c_min: float = 1.0
+		var c_max: float = 0.0
+		for fc in fcols:
+			c_min = minf(c_min, fc.r)
+			c_max = maxf(c_max, fc.r)
+		_check(c_max - c_min > 0.2, "Fox coat vertex colors encode distinct orange/cream markings (not white ghost)")
+	var npc_sys: Node = _main.get_node("NPCs")
+	var crits: Array = npc_sys.get("_critters")
+	var animals_on_road: int = 0
+	var animals_on_street: int = 0
+	for c_it in crits:
+		var cd: Dictionary = c_it as Dictionary
+		if str(cd["kind"]) == "bird":
+			continue
+		var cp: Vector2 = cd["pos"] as Vector2
+		if absf(cp.x) < 15.0 and absf(cp.y) < 178.0:
+			animals_on_street += 1
+		for rd in Config.ROAD_LINES:
+			var rw_half: float = Config.road_width(float(rd)) * 0.5
+			if absf(cp.x - float(rd)) < rw_half or absf(cp.y - float(rd)) < rw_half:
+				animals_on_road += 1
+				break
+	_check(animals_on_road == 0 and animals_on_street == 0, "Ground animals stay off asphalt roads and pedestrian street (road=%d street=%d)" % [animals_on_road, animals_on_street])
 
 	# 恢复视角 TOP 避免鼠标捕获状态残留
 	GameState.set_view(GameState.ViewMode.TOP)
@@ -213,9 +413,24 @@ func _mean_fish_distance_to(fish: Node, target: Vector2) -> float:
 
 
 func _check_settings_untouched() -> void:
-	var s_path: String = GameState.SETTINGS_PATH
-	if FileAccess.file_exists(s_path):
-		var f: FileAccess = FileAccess.open(s_path, FileAccess.READ)
-		var after: String = f.get_as_text()
-		f.close()
-		_check(after == _settings_before, "User settings JSON untouched by tests")
+	# 在独立临时路径上做真实读写与 persist_enabled 隔离验证，全程不读写玩家真实存档
+	var tmp: String = GameState.settings_path
+	_check(tmp != GameState.DEFAULT_SETTINGS_PATH, "Self test uses isolated settings_path")
+	if FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	GameState.persist_enabled = true
+	GameState.set_time("morning")
+	_check(FileAccess.file_exists(tmp), "Persistence writes settings file when persist_enabled=true")
+	GameState.current_time = "night"
+	GameState.load_settings()
+	_check(GameState.current_time == "morning", "Settings JSON round-trip restores saved time")
+	if FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	GameState.persist_enabled = false
+	GameState.set_time("noon")
+	_check(not FileAccess.file_exists(tmp), "persist_enabled=false suppresses settings write")
+	GameState.settings_path = GameState.DEFAULT_SETTINGS_PATH
+
+
+func npc_node_set_vis_timer(npc: Node) -> void:
+	npc.set("_top_vis_timer", 0.0)

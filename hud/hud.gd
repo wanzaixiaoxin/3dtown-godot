@@ -44,6 +44,7 @@ var _viewpoint_buttons: Dictionary = {}
 var _weather_buttons: Dictionary = {}
 var _map_button: Button
 var _help_button: Button
+var _inspect_button: Button
 var _check_fps: CheckBox
 var _check_adaptive: CheckBox
 var _check_fog: CheckBox
@@ -87,6 +88,7 @@ func _ready() -> void:
 	GameState.dialog_opened.connect(_on_dialog_opened)
 	GameState.dialog_closed.connect(_on_dialog_closed)
 	GameState.sitting_changed.connect(_on_sitting_ui)
+	GameState.inspector_toggled.connect(_on_inspector_ui_toggled)
 
 	_minimap.set_player(get_parent().get_node("Player") as CharacterBody3D)
 	_refresh_buttons()
@@ -220,6 +222,9 @@ func _build_toolbar() -> void:
 	_map_button = _make_button("地图(M)", func() -> void: GameState.toggle_minimap(), true)
 	_map_button.tooltip_text = "显示 / 隐藏小镇地图，点击地图地标可传送或定位"
 	hbox.add_child(_map_button)
+	_inspect_button = _make_button("观察(O)", func() -> void: GameState.toggle_inspector(), true)
+	_inspect_button.tooltip_text = "进入 NPC 观察室：单独观察人物/动物的建模、步态、动作与材质"
+	hbox.add_child(_inspect_button)
 	hbox.add_child(_make_button("足迹", _show_journal, true))
 	_help_button = _make_button("帮助(H)", func() -> void: GameState.toggle_help(), true)
 	hbox.add_child(_help_button)
@@ -514,6 +519,19 @@ func _on_minimap_toggled_ui(_v: bool) -> void:
 	_refresh_minimap_visible()
 
 
+func _on_inspector_ui_toggled(open: bool) -> void:
+	visible = not open
+	if open:
+		GameState.set_interact_prompt("")
+		GameState.close_dialog()
+		GameState.set_help_open(false)
+	else:
+		_refresh_buttons()
+		_refresh_status()
+		_refresh_hints()
+		_on_settings_changed()
+
+
 func _on_sitting_ui(_s: bool) -> void:
 	_refresh_hints()
 
@@ -699,6 +717,7 @@ func _refresh_buttons() -> void:
 		_set_active(_weather_buttons[key], key == GameState.weather)
 	_set_active(_map_button, GameState.minimap_visible)
 	_set_active(_help_button, GameState.help_open)
+	_set_active(_inspect_button, GameState.inspector_open)
 
 
 func _set_active(b: Button, active: bool) -> void:
@@ -813,6 +832,8 @@ func _update_perf_label() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.inspector_open:
+		return
 	if not (event is InputEventKey):
 		return
 	var key: InputEventKey = event as InputEventKey

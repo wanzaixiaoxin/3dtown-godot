@@ -248,3 +248,176 @@ static func _optimize_mi_surfaces(mi: MeshInstance3D, cache_key: String) -> void
 		mi.set_surface_override_material(s, null)
 	mi.material_override = null
 	mi.mesh = merged
+
+
+# 人物换装网格烘焙：按 HUMAN_SURFACE_ROLES 角色映射给每个面着色，RGB 存线性色、Alpha 存粗糙度，
+# 保留骨骼索引与权重数组，合并为单 surface（1 Draw Call）并使用角色专用 shader。
+static func build_human_variant_mesh(src: Mesh, roles: Array, palette: Dictionary, mat: Material) -> ArrayMesh:
+	var v_all := PackedVector3Array()
+	var n_all := PackedVector3Array()
+	var uv_all := PackedVector2Array()
+	var c_all := PackedColorArray()
+	var b_all := PackedInt32Array()
+	var w_all := PackedFloat32Array()
+	var i_all := PackedInt32Array()
+	var bone_stride: int = -1
+
+	for s in range(src.get_surface_count()):
+		if s >= roles.size():
+			break
+		var role: String = str(roles[s])
+		var arr: Array = src.surface_get_arrays(s)
+		var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if sv.is_empty():
+			continue
+		var sn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		if sn.size() != sv.size():
+			sn.clear()
+			for _i in range(sv.size()):
+				sn.append(Vector3.UP)
+		var suv: PackedVector2Array = PackedVector2Array()
+		if arr[Mesh.ARRAY_TEX_UV] is PackedVector2Array:
+			suv = arr[Mesh.ARRAY_TEX_UV]
+		if suv.size() != sv.size():
+			suv.resize(sv.size())
+		var sb: PackedInt32Array = PackedInt32Array()
+		if arr[Mesh.ARRAY_BONES] is PackedInt32Array:
+			sb = arr[Mesh.ARRAY_BONES]
+		var sw: PackedFloat32Array = PackedFloat32Array()
+		if arr[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array:
+			sw = arr[Mesh.ARRAY_WEIGHTS]
+		if not sb.is_empty() and bone_stride < 0:
+			bone_stride = int(sb.size() / sv.size())
+
+		var rc: Color = palette.get("c_" + role, Color(0.6, 0.6, 0.6)) as Color
+		var lcol: Color = rc.srgb_to_linear()
+		var rough: float = float(palette.get("r_" + role, 0.85))
+
+		var base: int = v_all.size()
+		v_all.append_array(sv)
+		n_all.append_array(sn)
+		uv_all.append_array(suv)
+		for _k in range(sv.size()):
+			c_all.append(Color(lcol.r, lcol.g, lcol.b, rough))
+		if sb.size() > 0:
+			b_all.append_array(sb)
+			w_all.append_array(sw)
+		var si: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		if si.is_empty():
+			for k in range(sv.size()):
+				i_all.append(base + k)
+		else:
+			for idx in si:
+				i_all.append(base + int(idx))
+
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v_all
+	out[Mesh.ARRAY_NORMAL] = n_all
+	out[Mesh.ARRAY_TEX_UV] = uv_all
+	out[Mesh.ARRAY_COLOR] = c_all
+	out[Mesh.ARRAY_INDEX] = i_all
+	if bone_stride > 0 and b_all.size() > 0:
+		out[Mesh.ARRAY_BONES] = b_all
+		out[Mesh.ARRAY_WEIGHTS] = w_all
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	am.surface_set_material(0, mat)
+	return am
+
+
+# 动物换装/补色网格烘焙：把各原始 surface 的颜色（材质色×顶点色，或指定分面毛色）写入 COLOR.rgb（线性），
+# 粗糙度写入 COLOR.a，保留骨骼权重合并为单 surface（单 Draw Call），配合 animal_coat.gdshader 使用。
+static func build_animal_variant_mesh(mi: MeshInstance3D, overrides: Dictionary, mat: Material) -> ArrayMesh:
+	var src: Mesh = mi.mesh
+	var v_all := PackedVector3Array()
+	var n_all := PackedVector3Array()
+	var uv_all := PackedVector2Array()
+	var c_all := PackedColorArray()
+	var b_all := PackedInt32Array()
+	var w_all := PackedFloat32Array()
+	var i_all := PackedInt32Array()
+	var bone_stride: int = -1
+
+	for s in range(src.get_surface_count()):
+		var arr: Array = src.surface_get_arrays(s)
+		var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if sv.is_empty():
+			continue
+		var sn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		if sn.size() != sv.size():
+			sn.clear()
+			for _k in range(sv.size()):
+				sn.append(Vector3.UP)
+		var suv: PackedVector2Array = PackedVector2Array()
+		if arr[Mesh.ARRAY_TEX_UV] is PackedVector2Array:
+			suv = arr[Mesh.ARRAY_TEX_UV]
+		if suv.size() != sv.size():
+			suv.resize(sv.size())
+		var sb: PackedInt32Array = PackedInt32Array()
+		if arr[Mesh.ARRAY_BONES] is PackedInt32Array:
+			sb = arr[Mesh.ARRAY_BONES]
+		var sw: PackedFloat32Array = PackedFloat32Array()
+		if arr[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array:
+			sw = arr[Mesh.ARRAY_WEIGHTS]
+		if not sb.is_empty() and bone_stride < 0:
+			bone_stride = int(sb.size() / sv.size())
+
+		var sm: StandardMaterial3D = mi.get_active_material(s) as StandardMaterial3D
+		if sm == null:
+			sm = src.surface_get_material(s) as StandardMaterial3D
+		var rough: float = 0.80
+		var use_vertex_col: bool = false
+		var base_lin := Vector3(1.0, 1.0, 1.0)
+		if overrides.has(s):
+			var oc: Color = (overrides[s] as Color).srgb_to_linear()
+			base_lin = Vector3(oc.r, oc.g, oc.b)
+		elif sm != null:
+			var al: Color = sm.albedo_color.srgb_to_linear()
+			base_lin = Vector3(al.r, al.g, al.b)
+			use_vertex_col = sm.vertex_color_use_as_albedo
+
+		var vc_arr: PackedColorArray = PackedColorArray()
+		if use_vertex_col and arr[Mesh.ARRAY_COLOR] is PackedColorArray:
+			vc_arr = arr[Mesh.ARRAY_COLOR]
+			if vc_arr.size() != sv.size():
+				vc_arr.clear()
+		var vc_srgb: bool = sm != null and sm.vertex_color_is_srgb
+
+		var base: int = v_all.size()
+		v_all.append_array(sv)
+		n_all.append_array(sn)
+		uv_all.append_array(suv)
+		for k in range(sv.size()):
+			var rgb: Vector3 = base_lin
+			if vc_arr.size() == sv.size():
+				var vc: Color = vc_arr[k]
+				if vc_srgb:
+					vc = vc.srgb_to_linear()
+				rgb = base_lin * Vector3(vc.r, vc.g, vc.b)
+			c_all.append(Color(rgb.x, rgb.y, rgb.z, rough))
+		if sb.size() > 0:
+			b_all.append_array(sb)
+			w_all.append_array(sw)
+		var si: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		if si.is_empty():
+			for k in range(sv.size()):
+				i_all.append(base + k)
+		else:
+			for idx in si:
+				i_all.append(base + int(idx))
+
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v_all
+	out[Mesh.ARRAY_NORMAL] = n_all
+	out[Mesh.ARRAY_TEX_UV] = uv_all
+	out[Mesh.ARRAY_COLOR] = c_all
+	out[Mesh.ARRAY_INDEX] = i_all
+	if bone_stride > 0 and b_all.size() > 0:
+		out[Mesh.ARRAY_BONES] = b_all
+		out[Mesh.ARRAY_WEIGHTS] = w_all
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	am.surface_set_material(0, mat)
+	return am

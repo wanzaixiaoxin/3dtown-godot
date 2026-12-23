@@ -96,6 +96,8 @@ func reset_overview() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.inspector_open:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: InputEventKey = event as InputEventKey
 		if key.keycode == KEY_ESCAPE and (_locked or GameState.active_viewpoint != ""):
@@ -134,6 +136,8 @@ func _is_air_move_key(code: Key) -> bool:
 
 
 func _process(delta: float) -> void:
+	if GameState.inspector_open:
+		return
 	if _locked or GameState.view_mode == GameState.ViewMode.FP:
 		return
 	if GameState.view_mode == GameState.ViewMode.TOP:

@@ -49,6 +49,7 @@ func setup(player: CharacterBody3D) -> void:
 	for i in range(6):
 		_sfx.append(_new_player())
 	GameState.settings_changed.connect(_apply_volume)
+	GameState.inspector_toggled.connect(_on_inspector_audio)
 	_start_initial_ambient()
 	_apply_volume()
 
@@ -57,6 +58,10 @@ func _new_player() -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	add_child(p)
 	return p
+
+
+func _on_inspector_audio(_open: bool) -> void:
+	_apply_volume()
 
 
 func _current_mood() -> String:
@@ -101,7 +106,7 @@ func _process(delta: float) -> void:
 			_amb_a.stop()
 			_amb_b.stop()
 
-	if not GameState.sound_enabled:
+	if not GameState.sound_enabled or GameState.inspector_open:
 		if _amb_a.playing:
 			_amb_a.stop()
 		if _amb_b.playing:
@@ -114,7 +119,7 @@ func _process(delta: float) -> void:
 	_chirp_timer -= delta
 	if _chirp_timer <= 0.0:
 		_chirp_timer = randf_range(3.5, 8.0)
-		if GameState.sound_enabled and GameState.weather == "clear":
+		if GameState.sound_enabled and GameState.weather == "clear" and not GameState.inspector_open:
 			if GameState.current_time in ["morning", "noon", "afternoon"]:
 				play_bird()
 			elif GameState.current_time == "night":
@@ -138,7 +143,7 @@ func _switch_ambient(mood: String) -> void:
 
 
 func _apply_volume() -> void:
-	if not GameState.sound_enabled:
+	if not GameState.sound_enabled or GameState.inspector_open:
 		if _amb_a != null:
 			_amb_a.stop()
 		if _amb_b != null:
@@ -189,7 +194,7 @@ func play_cricket() -> void:
 func _physics_process(delta: float) -> void:
 	if _player == null or _step_player == null:
 		return
-	if GameState.view_mode != GameState.ViewMode.FP or GameState.sitting:
+	if GameState.view_mode != GameState.ViewMode.FP or GameState.sitting or GameState.inspector_open:
 		_has_last_pos = false
 		return
 	var pos: Vector3 = _player.global_position

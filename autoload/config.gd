@@ -68,9 +68,14 @@ const PLAZA_RADIUS: float = 11.0
 const WALL_HEIGHT: float = 3.6
 const WALL_THICKNESS: float = 1.4
 
-# 车流通行线：±100（主干道）、±200（次干道）与 z=0 中央横向道路。
-# x=0 是古镇步行街廊道，车辆只能直行穿过，不能转入。
-const TRAFFIC_ROADS: Array[float] = [-200.0, -100.0, 0.0, 100.0, 200.0]
+# 车流通行线：±100（主干道）与 ±200（次干道）。x=0 是步行街廊道，禁止任何车辆驶入；
+# 横向车辆即使在 z=±100 上行驶，也不允许横穿 x∈(-18.5,18.5) 的步行街铺装核心。
+const TRAFFIC_ROADS: Array[float] = [-200.0, -100.0, 100.0, 200.0]
+const PED_ZONE_HALF_X: float = 18.5
+const PED_ZONE_HALF_Z: float = 180.0
+
+static func in_pedestrian_zone(x: float, z: float) -> bool:
+	return absf(x) < PED_ZONE_HALF_X and absf(z) < PED_ZONE_HALF_Z
 
 # 道路宽度：±100 主干道 14m（双向 4 车道），其余 11m（双向 2 车道）。
 # 旧实现把 14m 给了 x=0/z=0（车不走的那两条），车流实际走的 ±100/±200 只有 9m，
@@ -376,9 +381,9 @@ const TRAFFIC_TURN_PROB: float = 0.42
 const TRAFFIC_SPEED: float = 8.0
 const TRAFFIC_NIGHT_RATIO: float = 0.55
 
-# 信号相位：每个轴向 6s 绿 + 2s 黄，两轴交替；z 轴先绿。
-const SIGNAL_GREEN: float = 6.0
-const SIGNAL_YELLOW: float = 2.0
+# 信号相位：16s 周期两轴各 5.8s 绿 + 1.2s 黄 + 1.0s 全红清空窗（黄/全红共 2.2s 供框内车辆驶离）；z 轴先绿。
+const SIGNAL_GREEN: float = 5.8
+const SIGNAL_YELLOW: float = 1.2
 
 # 返回 0=绿 1=黄 2=红
 static func signal_state(axis: String, t: float) -> int:
@@ -394,14 +399,14 @@ static func signal_state(axis: String, t: float) -> int:
 
 # ---------- NPC ----------
 const NPC_VILLAGER_COUNT: int = 26
-const NPC_KEEPER_COUNT: int = 6
-const NPC_TRAVELER_FROM: int = 16
+const NPC_KEEPER_COUNT: int = 16
+const NPC_TRAVELER_FROM: int = 20
 const NPC_FLOW_POOL: int = 22
-const NPC_FLOW_INITIAL: int = 14
+const NPC_FLOW_INITIAL: int = 18
 const NPC_ANIMAL_COUNT: int = 8
 const NPC_SMALL_COUNT: int = 4
 const NPC_BIRD_COUNT: int = 4
-const NPC_SPEED: float = 1.25
+const NPC_SPEED: float = 1.42
 const NPC_NIGHT_SPEED_SCALE: float = 0.6
 
 # ---------- 小地图 ----------

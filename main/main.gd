@@ -12,9 +12,15 @@ extends Node3D
 var _adaptive_accum: float = 0.0
 
 
+func _ready() -> void:
+	# 打包版直达观察室：Town.exe -- --inspector（release 模板禁场景路径覆盖，但允许 -- 后的用户参数）
+	if OS.get_cmdline_user_args().has("--inspector"):
+		GameState.set_inspector_open.call_deferred(true)
+
+
 func _process(delta: float) -> void:
 	Perf.sample(delta)
-	if GameState.adaptive:
+	if GameState.adaptive and not GameState.inspector_open:
 		_adaptive(delta)
 
 

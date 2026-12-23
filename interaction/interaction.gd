@@ -60,6 +60,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.inspector_open:
+		return
 	if not (event is InputEventKey):
 		return
 	var key: InputEventKey = event as InputEventKey
@@ -85,6 +87,9 @@ func _recapture_mouse() -> void:
 
 
 func _process(delta: float) -> void:
+	if GameState.inspector_open:
+		GameState.set_interact_prompt("")
+		return
 	if _feed_cooldown > 0.0:
 		_feed_cooldown -= delta
 	if _pet_cooldown > 0.0:
