@@ -42,7 +42,6 @@ const SURF_ORDER: Array[String] = [
 
 var _surf: Dictionary = {}
 var _groups: Dictionary = {}
-var _plan_boxes: Array = []
 var _win_tex: Dictionary = {}
 var _lit_mats: Array[StandardMaterial3D] = []
 var _amusement_glow_mat: ShaderMaterial
@@ -75,6 +74,7 @@ func _build_real_ancient_houses() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = Config.CITY_SEED + 4242
 	var placed: int = 0
+	var by_file: Dictionary = {}
 	for side in [-1.0, 1.0]:
 		for xi in range(ANCIENT_X_BANDS.size()):
 			var x: float = float(side) * ANCIENT_X_BANDS[xi]
@@ -108,14 +108,33 @@ func _build_real_ancient_houses() -> void:
 				# 模型原点不一定在占地中心：把包围盒中心对齐到格点
 				var mc: Vector3 = mb.position + mb.size * 0.5
 				var pos: Vector3 = Vector3(x, Config.GROUND_Y, z) - (Basis(Vector3.UP, yaw) * Vector3(mc.x, 0.0, mc.z)) * s
-				var node: Node3D = Assets.instance_model(file, real_buildings,
-					pos, yaw, h, "plaster")
-				if node == null:
+				if Assets.get_baked_mesh(file, "plaster") == null:
 					continue
-				node.name = "AncientHouse_%d" % placed
+				var sm: float = h / maxf(Assets.native_height(file), 0.001)
+				var basis_m: Basis = Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(sm, sm, sm))
+				var origin_m: Vector3 = pos - Vector3(0.0, Assets.native_min_y(file) * sm, 0.0)
+				if not by_file.has(file):
+					by_file[file] = []
+				(by_file[file] as Array).append(Transform3D(basis_m, origin_m))
 				Placement.register("ancient_%d" % placed, box)
 				placed += 1
-	print("CITY real_ancient_houses=", placed, " assets=", Assets.stats())
+	for fkey in by_file.keys():
+		var fstr: String = str(fkey)
+		var bmesh: ArrayMesh = Assets.get_baked_mesh(str(fkey), "plaster")
+		var txlist: Array = by_file[fkey]
+		if bmesh == null or txlist.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = bmesh
+		mm.instance_count = txlist.size()
+		for i in range(txlist.size()):
+			mm.set_instance_transform(i, txlist[i] as Transform3D)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "MM_" + fstr.get_file().get_basename()
+		mmi.multimesh = mm
+		real_buildings.add_child(mmi)
+	print("CITY real_ancient_houses=", placed, " mm_groups=", by_file.size(), " assets=", Assets.stats())
 
 
 # ---------- 生成入口 ----------
@@ -172,11 +191,6 @@ func _generate_one_district(district: Dictionary, index: int) -> void:
 			district_box = AABB(
 				center + Vector3(-half_x, Config.GROUND_Y, -half_z), district_size)
 		if not Placement.is_free(district_box):
-			_plan_boxes.append({
-				"center": center + Vector3(0.0, 4.0, 0.0),
-				"size": Vector3(zone_w * 0.86, 8.0, zone_d * 0.86),
-				"color": _plan_color(kind, tier),
-			})
 			return
 	Placement.register("district_%s" % str(district["key"]), district_box)
 	match kind:
@@ -200,11 +214,6 @@ func _generate_one_district(district: Dictionary, index: int) -> void:
 		"station": _build_station(rng, center)
 		"parking": _build_parking(rng, center)
 		_: _build_generic(rng, center, tier, zone_w, zone_d)
-	_plan_boxes.append({
-		"center": center + Vector3(0.0, 4.0, 0.0),
-		"size": Vector3(zone_w * 0.86, 8.0, zone_d * 0.86),
-		"color": _plan_color(kind, tier),
-	})
 
 func _generate_landmarks() -> void:
 	for index in range(Config.LANDMARKS.size()):
@@ -232,11 +241,6 @@ func _generate_landmarks() -> void:
 		_box("landmark", x, 5.0, z, w * 2.1, 10.0, w * 2.1, Config.COL_GLASS)
 		if h > 150.0:
 			_box("landmark", x, h + 14.0, z, 0.8, 22.0, 0.8, Config.COL_LANTERN)
-		_plan_boxes.append({
-			"center": Vector3(x, h * 0.5, z),
-			"size": Vector3(w, h, w),
-			"color": Config.COL_LANTERN,
-		})
 
 # ---------- 分区形态 ----------
 
@@ -681,6 +685,8 @@ func _landmark_label(text: String, pos: Vector3, color: Color = Color.WHITE, yaw
 	label.outline_size = 8
 	label.modulate = color
 	label.outline_modulate = Color(0.08, 0.10, 0.16, 1.0)
+	label.visibility_range_end = 75.0
+	label.visibility_range_end_margin = 10.0
 	label.position = pos
 	label.rotation.y = yaw
 	add_child(label)
@@ -987,20 +993,6 @@ func _ancient_color(x: float, z: float) -> Color:
 		2: return Config.COL_WALL.lerp(Config.COL_RED, 0.08)
 		_: return Color(0.78, 0.76, 0.69, 1.0)
 
-func _plan_color(kind: String, tier: String) -> Color:
-	if kind == "parking":
-		return Config.COL_ROAD
-	if kind == "infill":
-		return Config.COL_WALL
-	match tier:
-		"high": return Config.COL_GLASS
-		"mid": return Config.COL_GLASS_WARM
-		"green": return Config.COL_GREEN
-		"low":
-			if kind == "fire" or kind == "police":
-				return Config.COL_RED
-			return Config.COL_WALL
-		_: return Config.COL_WALL
 
 # ---------- 材质 ----------
 
@@ -1128,9 +1120,7 @@ func _screen_material() -> StandardMaterial3D:
 
 func _amusement_glow_material() -> ShaderMaterial:
 	_amusement_glow_mat = ShaderMaterial.new()
-	var shader: Shader = Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode unshaded;\nuniform float night_energy = 0.08;\nvarying vec4 tube_color;\nvoid vertex() { tube_color = COLOR; }\nvoid fragment() { ALBEDO = tube_color.rgb; EMISSION = tube_color.rgb * night_energy; }"
-	_amusement_glow_mat.shader = shader
+	_amusement_glow_mat.shader = preload("res://shaders/amusement_glow.gdshader") as Shader
 	_amusement_glow_mat.set_shader_parameter("night_energy", 0.08)
 	return _amusement_glow_mat
 
@@ -1176,6 +1166,7 @@ func _build_multimeshes() -> void:
 
 	_commit(green, "green", cyl_mesh, _mat(0.96, 0.0))
 	_commit(street_fronts, "street", box_mesh, _wall_material("plaster", 0.45))
+	street_fronts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _mat(roughness: float, metallic: float, emission: Color = Color.BLACK, energy: float = 0.0) -> StandardMaterial3D:
@@ -1207,7 +1198,4 @@ func _commit(node: MultiMeshInstance3D, group: String, mesh: Mesh, mat: Standard
 	node.multimesh = mm
 	node.material_override = mat
 
-# ---------- 分区规划图（M 键） ----------
 
-func get_plan_boxes() -> Array:
-	return _plan_boxes.duplicate(true)

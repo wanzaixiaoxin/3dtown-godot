@@ -74,10 +74,22 @@ func is_free(box: AABB, ignore_tag: String = "") -> bool:
 # 行人/动物专用：只避让 occupied（建筑/树/店铺），忽略 reserved（道路/广场/步行街廊道）。
 # 旧实现用 is_free 让 NPC 也避开道路，步行街与路网上的 NPC 会被永久卡死。
 func is_free_actor(box: AABB) -> bool:
-	for cell in _cells(box):
+	var cell := Vector2i(
+		floori(box.position.x / CELL_SIZE),
+		floori(box.position.z / CELL_SIZE),
+	)
+	if floori((box.position.x + box.size.x) / CELL_SIZE) == cell.x and \
+			floori((box.position.z + box.size.z) / CELL_SIZE) == cell.y:
 		if not _occupied.has(cell):
-			continue
+			return true
 		for entry in _occupied[cell] as Array:
+			if box.intersects((entry as Dictionary)["box"] as AABB):
+				return false
+		return true
+	for c in _cells(box):
+		if not _occupied.has(c):
+			continue
+		for entry in _occupied[c] as Array:
 			if box.intersects((entry as Dictionary)["box"] as AABB):
 				return false
 	return true

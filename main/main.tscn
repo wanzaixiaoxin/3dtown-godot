@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://city/city.tscn" id="2_city"]
@@ -8,10 +8,10 @@
 [ext_resource type="PackedScene" path="res://camera/camera_rig.tscn" id="6_camera"]
 [ext_resource type="PackedScene" path="res://hud/hud.tscn" id="7_hud"]
 [ext_resource type="PackedScene" path="res://player/player.tscn" id="8_player"]
-[ext_resource type="PackedScene" path="res://builder/builder.tscn" id="9_builder"]
 [ext_resource type="PackedScene" path="res://pedestrian/pedestrian.tscn" id="10_pedestrian"]
 [ext_resource type="PackedScene" path="res://scenery/scenery.tscn" id="11_scenery"]
 [ext_resource type="PackedScene" path="res://npc/npc.tscn" id="12_npc"]
+[ext_resource type="PackedScene" path="res://interaction/interaction.tscn" id="13_int"]
 [ext_resource type="PackedScene" path="res://collision/collision.tscn" id="13_collision"]
 
 [node name="Main" type="Node3D"]
@@ -35,8 +35,8 @@ script = ExtResource("1_main")
 
 [node name="CameraRig" parent="." instance=ExtResource("6_camera")]
 
-[node name="Builder" parent="." instance=ExtResource("9_builder")]
-
 [node name="Collision" parent="." instance=ExtResource("13_collision")]
+
+[node name="Interaction" parent="." instance=ExtResource("13_int")]
 
 [node name="HUD" parent="." instance=ExtResource("7_hud")]

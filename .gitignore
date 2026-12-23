@@ -7,3 +7,6 @@ benchmark_*.json
 
 # 引擎内截图验收产物
 proof/
+
+# PC / 导出构建目录
+build/

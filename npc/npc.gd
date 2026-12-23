@@ -42,7 +42,7 @@ const BODY_SIZE: Vector3 = Vector3(0.6, 1.8, 0.6)
 # Man_Walk 片段 1.08s 一个步态周期，对应自然步速约 1.35 m/s；按实际速度缩放播放速率
 const WALK_REF_SPEED: float = 1.35
 # 超过这个距离直接不渲染（48 个 6-surface 骨骼角色，全量绘制不划算）
-const VISIBLE_RANGE: float = 150.0
+const VISIBLE_RANGE: float = 95.0
 # 街心安全行走带：|x| <= 4.2 内没有骑楼柱（6.9）、花箱/长椅（5.45）、外摆摊（5.65）
 const LANE_HALF: float = 4.2
 const STREET_Z_MIN: float = -170.0
@@ -202,8 +202,8 @@ func _set_visible_range(node: Node, range_m: float) -> void:
 	if node is GeometryInstance3D:
 		var gi: GeometryInstance3D = node as GeometryInstance3D
 		gi.visibility_range_end = range_m
-		gi.visibility_range_end_margin = 12.0
-		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		gi.visibility_range_end_margin = 15.0
+		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	for child in node.get_children():
 		_set_visible_range(child, range_m)
 
@@ -235,6 +235,9 @@ func _anim_map(ap: AnimationPlayer, file: String) -> Dictionary:
 			m["clapping"] = a
 		elif low.ends_with("sitting"):
 			m["sitting"] = a
+		var an: Animation = ap.get_animation(a)
+		if an != null and an.loop_mode == Animation.LOOP_NONE:
+			an.loop_mode = Animation.LOOP_LINEAR
 	if not m.has("walk") and m.has("run"):
 		m["walk"] = m["run"]
 	_anim_maps[key] = m
@@ -266,9 +269,6 @@ func _play_human_anim(h: Dictionary, info: Dictionary) -> void:
 	if not m.has(clip_key):
 		return
 	var clip: String = str(m[clip_key])
-	var an: Animation = ap.get_animation(clip)
-	if an != null and an.loop_mode == Animation.LOOP_NONE:
-		an.loop_mode = Animation.LOOP_LINEAR
 	if clip_key == "sitting":
 		# Man_Sitting 是「坐下 → 保持坐姿 8s」，循环播放会每隔 8s 站起来一次。
 		# 正常播放到坐稳（0.6s）就暂停，人就稳稳坐在长椅上。
@@ -320,13 +320,15 @@ func _play_critter_anim(c: Dictionary, info: Dictionary) -> void:
 	var cache_key: String = "%d_%s" % [key, clip_key]
 	if not _anim_cache.has(cache_key):
 		var suffix: String = BIRD_FLAP if is_bird else str(gait.get(clip_key, "Idle"))
-		_anim_cache[cache_key] = _find_clip(ap, suffix)
+		var found: String = _find_clip(ap, suffix)
+		if found != "":
+			var an: Animation = ap.get_animation(found)
+			if an != null and an.loop_mode == Animation.LOOP_NONE:
+				an.loop_mode = Animation.LOOP_LINEAR
+		_anim_cache[cache_key] = found
 	var clip: String = str(_anim_cache[cache_key])
 	if clip == "":
 		return
-	var an: Animation = ap.get_animation(clip)
-	if an != null and an.loop_mode == Animation.LOOP_NONE:
-		an.loop_mode = Animation.LOOP_LINEAR
 	if ap.current_animation != clip:
 		ap.play(clip, 0.25)
 	# 站立时按原速播；行走时播放速率 = 实际速度 / 片段自然速度
@@ -895,27 +897,29 @@ func _update_walker(h: Dictionary, index: int, dt: float) -> void:
 
 func _separate() -> void:
 	var n: int = _humans.size()
+	var sep_sq: float = SEP_RADIUS * SEP_RADIUS
 	for i in range(n):
 		var a: Dictionary = _humans[i]
 		if not bool(a["active"]):
 			continue
 		var pa: Vector2 = a["pos"]
+		var a_fixed: bool = bool(a["anchored"]) or bool(a["ghost"])
 		for j in range(i + 1, n):
 			var b: Dictionary = _humans[j]
 			if not bool(b["active"]):
 				continue
 			var d: Vector2 = pa - (b["pos"] as Vector2)
-			var len: float = d.length()
-			if len >= SEP_RADIUS:
+			var len_sq: float = d.length_squared()
+			if len_sq >= sep_sq:
 				continue
+			var b_fixed: bool = bool(b["anchored"]) or bool(b["ghost"])
+			if a_fixed and b_fixed:
+				continue
+			var len: float = sqrt(len_sq)
 			if len < 0.0001:
 				d = Vector2(0.01, 0.01)
 				len = d.length()
 			var push: Vector2 = d / len * (SEP_RADIUS - len)
-			var a_fixed: bool = bool(a["anchored"]) or bool(a["ghost"])
-			var b_fixed: bool = bool(b["anchored"]) or bool(b["ghost"])
-			if a_fixed and b_fixed:
-				continue
 			if not a_fixed:
 				_try_shift(a, push * (1.0 if b_fixed else 0.5))
 			if not b_fixed:
@@ -949,14 +953,17 @@ func _sync_human(h: Dictionary, info: Dictionary) -> void:
 	if node == null:
 		return
 	if not bool(h["active"]):
-		node.visible = false
+		if node.visible:
+			node.visible = false
 		return
 	var pos: Vector2 = h["pos"]
 	var cam: Camera3D = get_viewport().get_camera_3d()
-	if cam != null and cam.global_position.distance_to(Vector3(pos.x, 0.0, pos.y)) > VISIBLE_RANGE:
-		node.visible = false
+	if cam != null and cam.global_position.distance_squared_to(Vector3(pos.x, 0.0, pos.y)) > (VISIBLE_RANGE + 15.0) * (VISIBLE_RANGE + 15.0):
+		if node.visible:
+			node.visible = false
 		return
-	node.visible = true
+	if not node.visible:
+		node.visible = true
 	_play_human_anim(h, info)
 	var s: float = float(h["scale"])
 	var model_s: float = float(info.get("scale", 1.0))

@@ -65,6 +65,12 @@ var _school_target: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 var _school_timer: Array[float] = [0.0, 0.0]
 var _elapsed: float = 0.0
 var _mm: Array[MultiMesh] = []
+var _feed_point: Vector2 = Vector2.ZERO
+var _feed_timer: float = 0.0
+var feed_count: int = 0
+var _pellet_mm: MultiMesh = null
+const PELLET_COUNT: int = 20
+const FEED_DURATION: float = 12.0
 
 
 func _ready() -> void:
@@ -93,6 +99,8 @@ func _ready() -> void:
 		_fish.append(_spawn_fish(rng, 0, i))
 	for i in range(Config.POND_GOLDFISH_COUNT):
 		_fish.append(_spawn_fish(rng, 1, i))
+	_init_static_instance_data()
+	_setup_pellets()
 	_sync_all()
 	print("POND fish koi=", Config.POND_KOI_COUNT, " goldfish=", Config.POND_GOLDFISH_COUNT)
 
@@ -224,53 +232,80 @@ func _half_height_at(profile: Array, z: float) -> float:
 
 
 func _fish_material(patch_amount: float, wave_amp: float) -> ShaderMaterial:
-	var sh: Shader = Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode cull_disabled, specular_schlick_ggx;
-
-uniform float wave_amp = 0.075;
-uniform float wave_k = 5.0;
-uniform float patch_amount = 0.0;
-uniform vec3 belly_color : source_color = vec3(0.95, 0.93, 0.88);
-
-varying vec3 v_local;
-varying vec4 v_custom;
-
-void vertex() {
-	v_local = VERTEX;
-	v_custom = INSTANCE_CUSTOM;
-	float phase = INSTANCE_CUSTOM.x * 6.2831853;
-	float rate = 1.5 + INSTANCE_CUSTOM.y * 1.4;
-	float t = TIME * rate * 6.2831853 + phase;
-	// 越靠尾部摆幅越大（头在 +Z）
-	float w = clamp(0.55 - VERTEX.z, 0.0, 1.3);
-	VERTEX.x += sin(t - VERTEX.z * wave_k) * wave_amp * w * w;
-	VERTEX.x += sin(t) * 0.010;
-}
-
-void fragment() {
-	vec3 base = COLOR.rgb;
-	vec3 pc = mix(vec3(0.97, 0.96, 0.93), vec3(0.86, 0.22, 0.06), v_custom.w);
-	float n = sin(v_local.z * 8.5 + v_custom.z * 37.0) * cos(v_local.x * 15.0 + v_custom.z * 23.0)
-		+ 0.55 * sin(v_local.z * 19.0 + v_custom.z * 11.0 + v_local.y * 12.0);
-	float p = smoothstep(0.18, 0.42, n) * patch_amount;
-	vec3 col = mix(base, pc, p);
-	col = mix(col, belly_color, smoothstep(-0.02, -0.12, v_local.y) * 0.55);
-	ALBEDO = col;
-	ROUGHNESS = 0.32;
-	SPECULAR = 0.55;
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
-}
-"""
 	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = preload("res://shaders/pond_fish.gdshader") as Shader
 	mat.set_shader_parameter("patch_amount", patch_amount)
 	mat.set_shader_parameter("wave_amp", wave_amp)
 	return mat
 
+
+# 颜色和 custom_data 在鱼生成后不变，只在初始化写一次，避免每帧重复上传
+func _init_static_instance_data() -> void:
+	for f in _fish:
+		var school: int = int(f["school"])
+		var idx: int = int(f["index"])
+		_mm[school].set_instance_color(idx, f["color"] as Color)
+		_mm[school].set_instance_custom_data(idx, Color(
+			float(f["seed"]), float(f["rate"]), float(f["patch"]), float(f["patch_mode"])))
+
+
+func _setup_pellets() -> void:
+	var node := MultiMeshInstance3D.new()
+	node.name = "FoodPellets"
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.07
+	sm.radial_segments = 6
+	sm.rings = 3
+	_pellet_mm = MultiMesh.new()
+	_pellet_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_pellet_mm.mesh = sm
+	_pellet_mm.instance_count = PELLET_COUNT
+	node.multimesh = _pellet_mm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.98, 0.80, 0.34, 1.0)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	node.material_override = mat
+	add_child(node)
+	_hide_pellets()
+
+
+func _hide_pellets() -> void:
+	if _pellet_mm == null:
+		return
+	var hidden := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -500, 0))
+	for i in range(PELLET_COUNT):
+		_pellet_mm.set_instance_transform(i, hidden)
+
+
+func is_feeding() -> bool:
+	return _feed_timer > 0.0
+
+
+func feed_point() -> Vector2:
+	return _feed_point
+
+
+# 在玩家附近池内撒食：鱼群目标点与转向力向食物点聚拢，水面出现会逐渐消失的颗粒
+func feed_at(world_pos: Vector3) -> bool:
+	var pond := Vector2(Config.POND_X, Config.POND_Z)
+	var target := Vector2(world_pos.x, world_pos.z)
+	var to_center: Vector2 = pond - target
+	var max_r: float = Config.POND_R - 2.2
+	if target.distance_to(pond) > max_r:
+		var dir: Vector2 = (pond - target).normalized()
+		if dir.length_squared() < 0.01:
+			dir = Vector2.RIGHT
+		target = pond + dir * max_r
+	for b in BOATS:
+		var away: Vector2 = target - b
+		if away.length() < 2.4:
+			target = b + away.normalized() * 2.4 if away.length() > 0.01 else pond
+	_feed_point = target
+	_feed_timer = FEED_DURATION
+	feed_count += 1
+	return true
 
 # ---------------------------------------------------------------------------
 # 游动
@@ -280,7 +315,25 @@ func _process(delta: float) -> void:
 	_elapsed += dt
 	var pond: Vector2 = Vector2(Config.POND_X, Config.POND_Z)
 	var limit: float = Config.POND_R - EDGE_MARGIN
-	# 鱼群中心在池子里慢慢游走
+	# 鱼群中心在池子里慢慢游走（投喂期间改为向食物点聚拢）
+	if _feed_timer > 0.0:
+		_feed_timer = maxf(0.0, _feed_timer - dt)
+		for s in range(2):
+			_school_target[s] = _school_target[s].lerp(_feed_point, minf(1.0, dt * 3.0))
+	if _pellet_mm != null:
+		if _feed_timer > 0.0:
+			var life_ratio: float = clampf(_feed_timer / FEED_DURATION, 0.0, 1.0)
+			for i in range(PELLET_COUNT):
+				var ang: float = float(i) * 2.39996
+				var rr: float = sqrt(float(i) / float(PELLET_COUNT)) * 1.6 * (0.65 + 0.35 * life_ratio)
+				var px: float = _feed_point.x + cos(ang) * rr
+				var pz: float = _feed_point.y + sin(ang) * rr
+				var sc: float = (0.35 + 0.65 * life_ratio)
+				_pellet_mm.set_instance_transform(i, Transform3D(
+					Basis.from_scale(Vector3.ONE * sc),
+					Vector3(px, Config.WATER_SURFACE_Y + 0.03 + sin(_elapsed * 4.0 + float(i)) * 0.01, pz)))
+		elif _pellet_mm.get_instance_transform(0).origin.y > -100.0:
+			_hide_pellets()
 	for s in range(2):
 		_school_timer[s] -= dt
 		var to: Vector2 = _school_target[s] - _school_center[s]
@@ -300,6 +353,11 @@ func _process(delta: float) -> void:
 		var v: Vector2 = f["vel"]
 		var school: int = int(f["school"])
 		var acc: Vector2 = (_school_center[school] - p) * COHESION
+		if _feed_timer > 0.0:
+			var to_food: Vector2 = _feed_point - p
+			var df: float = to_food.length()
+			if df > 0.6 and df < 22.0:
+				acc += to_food / df * minf(df, 5.0) * 1.6
 		var align: Vector2 = Vector2.ZERO
 		var align_n: int = 0
 		for j in range(count):
@@ -336,7 +394,8 @@ func _process(delta: float) -> void:
 		if sp < 0.0001:
 			v = Vector2(1.0, 0.0) * cruise
 			sp = cruise
-		var target_sp: float = clampf(sp, cruise * 0.55, cruise * 1.5)
+		var max_sp: float = cruise * (2.2 if _feed_timer > 0.0 else 1.5)
+		var target_sp: float = clampf(sp, cruise * 0.55, max_sp)
 		v = v / sp * target_sp
 		p += v * dt
 		# 硬约束：无论如何不许游出池子
@@ -368,6 +427,3 @@ func _sync_all() -> void:
 		mm.set_instance_transform(idx, Transform3D(
 			Basis(Vector3.UP, float(f["yaw"])) * Basis.from_scale(Vector3(s, s, s)),
 			Vector3(p.x, y, p.y)))
-		mm.set_instance_color(idx, f["color"] as Color)
-		mm.set_instance_custom_data(idx, Color(
-			float(f["seed"]), float(f["rate"]), float(f["patch"]), float(f["patch_mode"])))

@@ -5,6 +5,7 @@ extends Node
 const SHOTS: Array[String] = ["street", "water", "skyline"]
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	DirAccess.make_dir_recursive_absolute("res://proof")
 	var main_scene: PackedScene = load("res://main/main.tscn") as PackedScene
 	add_child(main_scene.instantiate())

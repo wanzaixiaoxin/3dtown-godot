@@ -3,6 +3,7 @@
 extends Node3D
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	var mesh: ArrayMesh = Geo.new().commit()
 	var g: Geo = Geo.new()
 	g.box(Vector3(0.0, 2.0, 0.0), Vector3(4.0, 4.0, 4.0))

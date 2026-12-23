@@ -1,35 +1,50 @@
-# ref: GF3, GF4, GF7, GF9, GF10 | P2 全量移植冻结 GODOT_MAC_GDD.md 13
-# 运行期状态与跨模块信号总线。所有模块通过信号解耦，不直接引用兄弟节点。
-# 引擎: Godot 4.7.2-stable
+# ref: GF3, GF4, GF7, GF10 | 运行期状态与信号总线（视角/时辰/天气/设置/互动 UI 事件）
+# 所有模块通过信号解耦，不直接引用兄弟节点；persist_enabled=false 时只改内存不落盘（供自检工具隔离使用）。
 extends Node
 
 signal time_changed(preset: String)
 signal weather_changed(mode: String)
-signal view_changed(mode: String)
+signal view_changed(mode: int)
 signal viewpoint_applied(name: String)
 signal viewpoint_cleared()
-signal builder_toggled(enabled: bool)
-signal tool_changed(tool: String)
-signal plan_toggled(enabled: bool)
 signal settings_changed()
+signal minimap_toggled(visible: bool)
+signal help_toggled(open: bool)
+signal toast_requested(text: String)
+signal interact_prompt_changed(text: String)
+signal dialog_opened(title: String, body: String, options: Array)
+signal dialog_closed()
+signal dialog_chosen(id: String)
+signal sitting_changed(sitting: bool)
 
 enum ViewMode { TOP, FP, AIR }
 
-var current_time: String = "night"
+const SETTINGS_PATH: String = "user://godot_town_settings.json"
+
+var current_time: String = "noon"
 var weather: String = "clear"
 var view_mode: ViewMode = ViewMode.TOP
 var active_viewpoint: String = ""
-var builder_enabled: bool = false
-var active_tool: String = "place"
-var show_plan: bool = false
 var show_fps: bool = true
 var adaptive: bool = true
 var fog_enabled: bool = true
+var minimap_visible: bool = true
+var show_hints: bool = true
+var sound_enabled: bool = true
+var volume: float = 0.75
+var help_open: bool = false
+var dialog_active: bool = false
+var sitting: bool = false
+var visited: Array[String] = []
+# 自检/截图/基准工具置 false，避免测试切时辰覆盖玩家真实存档
+var persist_enabled: bool = true
 
-const SETTINGS_PATH: String = "user://godot_town_settings.json"
+var _last_prompt: String = ""
+
 
 func _ready() -> void:
 	load_settings()
+
 
 func set_time(preset: String) -> void:
 	if not Config.TIME_PRESETS.has(preset):
@@ -39,6 +54,7 @@ func set_time(preset: String) -> void:
 	time_changed.emit(preset)
 	save_settings()
 
+
 func set_weather(mode: String) -> void:
 	if mode != "clear" and mode != "rain":
 		push_warning("GameState.set_weather: unknown mode %s" % mode)
@@ -47,54 +63,104 @@ func set_weather(mode: String) -> void:
 	weather_changed.emit(mode)
 	save_settings()
 
+
 func set_view(mode: ViewMode) -> void:
+	set_sitting(false)
 	view_mode = mode
 	if active_viewpoint != "":
 		active_viewpoint = ""
 		viewpoint_cleared.emit()
 	view_changed.emit(mode)
 
+
 func apply_viewpoint(name: String) -> void:
 	if not Config.VIEWPOINTS.has(name):
 		push_warning("GameState.apply_viewpoint: unknown %s" % name)
 		return
-	var vp: Dictionary = Config.VIEWPOINTS[name]
-	# 机位是俯视固定视角：先退出第一人称，避免两个相机争 current
+	set_sitting(false)
 	if view_mode == ViewMode.FP:
 		view_mode = ViewMode.TOP
 		view_changed.emit(view_mode)
 	active_viewpoint = name
-	# 机位锁定夜/晴/高画质，与网页版一致
 	current_time = "night"
 	weather = "clear"
 	time_changed.emit(current_time)
 	weather_changed.emit(weather)
 	viewpoint_applied.emit(name)
 
+
 func clear_viewpoint() -> void:
 	if active_viewpoint != "":
 		active_viewpoint = ""
 		viewpoint_cleared.emit()
 
-func toggle_builder() -> void:
-	builder_enabled = not builder_enabled
-	builder_toggled.emit(builder_enabled)
 
-func set_builder(enabled: bool) -> void:
-	if builder_enabled == enabled:
+func set_minimap_visible(value: bool) -> void:
+	if minimap_visible == value:
 		return
-	builder_enabled = enabled
-	builder_toggled.emit(enabled)
+	minimap_visible = value
+	minimap_toggled.emit(minimap_visible)
 
-func set_tool(tool: String) -> void:
-	active_tool = tool
-	tool_changed.emit(tool)
 
-func toggle_plan() -> void:
-	show_plan = not show_plan
-	plan_toggled.emit(show_plan)
+func toggle_minimap() -> void:
+	set_minimap_visible(not minimap_visible)
+
+
+func set_help_open(open: bool) -> void:
+	if help_open == open:
+		return
+	help_open = open
+	help_toggled.emit(open)
+
+
+func toggle_help() -> void:
+	set_help_open(not help_open)
+
+
+func set_sitting(value: bool) -> void:
+	if sitting == value:
+		return
+	sitting = value
+	sitting_changed.emit(sitting)
+
+
+func mark_visited(id: String) -> bool:
+	if visited.has(id):
+		return false
+	visited.append(id)
+	save_settings()
+	return true
+
+
+func request_toast(text: String) -> void:
+	toast_requested.emit(text)
+
+
+func set_interact_prompt(text: String) -> void:
+	if text == _last_prompt:
+		return
+	_last_prompt = text
+	interact_prompt_changed.emit(text)
+
+
+func open_dialog(title: String, body: String, options: Array) -> void:
+	dialog_active = true
+	set_help_open(false)
+	dialog_opened.emit(title, body, options)
+
+
+func close_dialog() -> void:
+	dialog_active = false
+	dialog_closed.emit()
+
+
+func choose_dialog(id: String) -> void:
+	dialog_chosen.emit(id)
+
 
 func save_settings() -> void:
+	if not persist_enabled:
+		return
 	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file == null:
 		return
@@ -104,7 +170,13 @@ func save_settings() -> void:
 		"show_fps": show_fps,
 		"adaptive": adaptive,
 		"fog_enabled": fog_enabled,
+		"minimap_visible": minimap_visible,
+		"show_hints": show_hints,
+		"sound_enabled": sound_enabled,
+		"volume": snappedf(volume, 0.01),
+		"visited": visited,
 	}))
+
 
 func load_settings() -> void:
 	if not FileAccess.file_exists(SETTINGS_PATH):
@@ -117,12 +189,24 @@ func load_settings() -> void:
 		return
 	var data: Dictionary = parsed as Dictionary
 	if data.has("time") and Config.TIME_PRESETS.has(data["time"]):
-		current_time = data["time"]
+		current_time = str(data["time"])
 	if data.has("weather"):
-		weather = data["weather"] if data["weather"] == "rain" else "clear"
+		weather = "rain" if data["weather"] == "rain" else "clear"
 	if data.has("show_fps"):
 		show_fps = bool(data["show_fps"])
 	if data.has("adaptive"):
 		adaptive = bool(data["adaptive"])
 	if data.has("fog_enabled"):
 		fog_enabled = bool(data["fog_enabled"])
+	if data.has("minimap_visible"):
+		minimap_visible = bool(data["minimap_visible"])
+	if data.has("show_hints"):
+		show_hints = bool(data["show_hints"])
+	if data.has("sound_enabled"):
+		sound_enabled = bool(data["sound_enabled"])
+	if data.has("volume"):
+		volume = clampf(float(data["volume"]), 0.0, 1.0)
+	if data.has("visited") and data["visited"] is Array:
+		visited.clear()
+		for raw in data["visited"] as Array:
+			visited.append(str(raw))

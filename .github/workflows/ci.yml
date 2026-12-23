@@ -1,0 +1,42 @@
+name: PC CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  headless-check-and-pack:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache imported assets
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: ${{ runner.os }}-godot-4.8-import-${{ hashFiles('assets/**', 'project.godot') }}
+          restore-keys: |
+            ${{ runner.os }}-godot-4.8-import-
+
+      - name: Download Godot 4.8-stable
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "godot.zip"
+          curl.exe -L --fail -o $zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "godot"
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Join-Path $dir "Godot_v4.8-stable_win64.exe"
+          Add-Content -Path $env:GITHUB_ENV -Value ("GODOT=" + $exe)
+          & $exe --version
+
+      - name: Headless import, freeze, self-test and audit
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 check -GodotPath $env:GODOT
+
+      - name: Verify Windows export data pack
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 pack -GodotPath $env:GODOT

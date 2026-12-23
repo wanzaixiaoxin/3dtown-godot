@@ -60,10 +60,8 @@ func _setup_environment() -> void:
 	_env.glow_strength = 1.10
 	_env.glow_bloom = 0.05
 	_env.glow_hdr_threshold = 1.60
-	var shader: Shader = Shader.new()
-	shader.code = _sky_shader_code()
 	_sky_mat = ShaderMaterial.new()
-	_sky_mat.shader = shader
+	_sky_mat.shader = preload("res://shaders/town_sky.gdshader") as Shader
 	_day_panorama = Assets.hdri("day_clouds")
 	_rain_panorama = Assets.hdri("rain_clouds")
 	_sky_mat.set_shader_parameter("day_panorama", _day_panorama)
@@ -74,113 +72,15 @@ func _setup_environment() -> void:
 	world_environment.environment = _env
 
 
-func _sky_shader_code() -> String:
-	var c: String = ""
-	c += "shader_type sky;\n"
-	c += "uniform vec3 zenith_color : source_color = vec3(0.2, 0.45, 0.8);\n"
-	c += "uniform vec3 horizon_color : source_color = vec3(0.6, 0.75, 0.9);\n"
-	c += "uniform vec3 ground_color : source_color = vec3(0.5, 0.55, 0.6);\n"
-	c += "uniform vec3 cloud_light : source_color = vec3(1.0, 1.0, 1.0);\n"
-	c += "uniform vec3 cloud_dark : source_color = vec3(0.7, 0.75, 0.82);\n"
-	c += "uniform vec3 glow_color : source_color = vec3(1.0, 0.7, 0.45);\n"
-	c += "uniform float cloud_amount = 0.55;\n"
-	c += "uniform float glow_amount = 0.2;\n"
-	c += "uniform float star_amount = 0.0;\n"
-	c += "uniform vec3 sun_dir = vec3(0.4, 0.3, -0.8);\n"
-	c += "uniform vec2 cloud_offset = vec2(0.0);\n"
-	c += "uniform sampler2D day_panorama : source_color, filter_linear_mipmap, repeat_enable;\n"
-	c += "uniform float photo_amount = 0.0;\n"
-	c += "uniform vec3 photo_tint : source_color = vec3(1.0);\n"
-	c += "float hash21(vec2 p) {\n"
-	c += "  vec3 q = fract(vec3(p.xyx) * 0.1031);\n"
-	c += "  q += dot(q, q.yzx + 33.33);\n"
-	c += "  return fract((q.x + q.y) * q.z);\n"
-	c += "}\n"
-	c += "float noise21(vec2 p) {\n"
-	c += "  vec2 i = floor(p); vec2 f = fract(p);\n"
-	c += "  f = f * f * (3.0 - 2.0 * f);\n"
-	c += "  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),\n"
-	c += "             mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);\n"
-	c += "}\n"
-	c += "float fbm(vec2 p) {\n"
-	c += "  float v = 0.0; float a = 0.52;\n"
-	c += "  mat2 turn = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));\n"
-	c += "  for (int i = 0; i < 5; i++) {\n"
-	c += "    v += a * noise21(p);\n"
-	c += "    p = turn * p * 2.03 + vec2(1.7, 9.2);\n"
-	c += "    a *= 0.49;\n"
-	c += "  }\n"
-	c += "  return v;\n"
-	c += "}\n"
-	c += "void sky() {\n"
-	c += "  vec3 dir = normalize(EYEDIR);\n"
-	c += "  float h = dir.y;\n"
-	c += "  vec3 col = mix(horizon_color, zenith_color, smoothstep(0.0, 0.72, h));\n"
-	c += "  if (h < 0.0) col = mix(ground_color, horizon_color, smoothstep(-0.28, 0.0, h));\n"
-	c += "  // 地平线霞光：朝太阳方向聚拢，正午极弱\n"
-	c += "  vec2 sd = normalize(dir.xz + vec2(0.0001));\n"
-	c += "  vec2 ss = normalize(sun_dir.xz + vec2(0.0001));\n"
-	c += "  float sa = max(dot(sd, ss), 0.0);\n"
-	c += "  float band = pow(max(1.0 - abs(h) * 2.2, 0.0), 3.0);\n"
-	c += "  col += glow_color * glow_amount * band * (0.35 + 0.65 * sa);\n"
-	c += "  // 白天使用真实 4K 全景云图，只让水平方位极慢漂移。\n"
-	c += "  if (h > 0.0 && photo_amount > 0.001) {\n"
-	c += "    vec2 puv = vec2(fract(SKY_COORDS.x + cloud_offset.x * 0.015), SKY_COORDS.y);\n"
-	c += "    vec3 photo = texture(day_panorama, puv).rgb * photo_tint;\n"
-	c += "    photo += glow_color * glow_amount * band * (0.20 + 0.40 * sa);\n"
-	c += "    col = mix(col, photo, photo_amount * smoothstep(0.0, 0.06, h));\n"
-	c += "  }\n"
-	c += "  // 夜间与雨天保留程序化云层；位置由 GDScript 低频更新而非 TIME。\n"
-	c += "  if (h > 0.0 && cloud_amount > 0.001 && photo_amount < 0.001) {\n"
-	c += "    vec2 cuv = dir.xz / max(h + 0.18, 0.08);\n"
-	c += "    vec2 p = cuv * 1.45 + cloud_offset;\n"
-	c += "    float wx = noise21(p * 0.62 + vec2(4.2, 1.3));\n"
-	c += "    float wy = noise21(p * 0.62 + vec2(8.7, 5.9));\n"
-	c += "    vec2 q = p + vec2(wx, wy) * 1.15;\n"
-	c += "    float macro = fbm(q * 0.82);\n"
-	c += "    float body = fbm(q * 2.25 + macro * 0.9);\n"
-	c += "    float detail = noise21(q * 7.5);\n"
-	c += "    float n = body * 0.72 + macro * 0.20 + detail * 0.08;\n"
-	c += "    float airy = 1.0 - smoothstep(0.78, 0.96, cloud_amount);\n"
-	c += "    float edge = 0.78 - cloud_amount * 0.40 + airy * 0.025;\n"
-	c += "    float density = n + (detail - 0.5) * 0.065;\n"
-	c += "    float core = smoothstep(edge + 0.005, edge + 0.055, density);\n"
-	c += "    float feather = smoothstep(edge - 0.075, edge + 0.005, density) * 0.38;\n"
-	c += "    float cover = max(core, feather) * smoothstep(0.015, 0.12, h);\n"
-	c += "    float nx = fbm(q * 2.25 + macro * 0.9 + vec2(0.045, 0.0));\n"
-	c += "    float ny = fbm(q * 2.25 + macro * 0.9 + vec2(0.0, 0.045));\n"
-	c += "    float lit = clamp(0.56 + (body - nx) * 9.0 + (body - ny) * 5.0 + (detail - 0.5) * 0.35, 0.0, 1.0);\n"
-	c += "    vec3 base = mix(cloud_dark, cloud_light, airy * 0.22);\n"
-	c += "    vec3 cc = mix(base, cloud_light, lit);\n"
-	c += "    cc *= 0.84 + 0.16 * smoothstep(0.30, 0.70, body);\n"
-	c += "    float rim = pow(1.0 - cover, 2.0) * cover * 0.14;\n"
-	c += "    cc += cloud_light * rim;\n"
-	c += "    float alpha = cover * min(cloud_amount * 1.35, 1.0) * mix(1.0, 0.68, airy);\n"
-	c += "    col = mix(col, cc, alpha);\n"
-	c += "    float fiber_noise = noise21(vec2(q.x * 2.2, q.y * 11.5) + macro * 1.4);\n"
-	c += "    float fiber = smoothstep(0.55, 0.78, fiber_noise) * 0.16 * airy;\n"
-	c += "    fiber *= (1.0 - cover * 0.65) * smoothstep(0.30, 0.68, macro);\n"
-	c += "    col = mix(col, cloud_light, fiber * smoothstep(0.03, 0.18, h));\n"
-	c += "  }\n"
-	c += "  // 星点：夜空细星（另有 Stars MultiMesh 亮星）\n"
-	c += "  if (star_amount > 0.001 && h > 0.02) {\n"
-	c += "    float yaw = atan(dir.z, dir.x);\n"
-	c += "    vec2 suv = vec2(yaw * 42.0, asin(clamp(h, -1.0, 1.0)) * 68.0);\n"
-	c += "    vec2 gid = floor(suv);\n"
-	c += "    vec2 gf = fract(suv) - 0.5;\n"
-	# 关键：旧版整格加亮会渲染成大白方块；用格内径向衰减做成细小圆点。
-	c += "    float dot_shape = smoothstep(0.20, 0.01, length(gf));\n"
-	c += "    float st = step(0.992, hash21(gid)) * (0.35 + 0.45 * hash21(gid + 13.7)) * dot_shape;\n"
-	c += "    col += vec3(0.85, 0.90, 1.0) * st * star_amount;\n"
-	c += "  }\n"
-	c += "  COLOR = col;\n"
-	c += "}\n"
-	return c
-
 func _setup_moon() -> void:
 	moon.light_color = Color(0.60, 0.70, 0.92, 1.0)
 	moon.light_energy = 0.55
 	moon.shadow_enabled = false
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	moon.directional_shadow_max_distance = Config.SHADOW_MAX_DISTANCE
+	moon.directional_shadow_blend_splits = true
+	moon.shadow_bias = 0.04
+	moon.shadow_normal_bias = 1.2
 	moon.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
 
 func _add_lamp_site(x: float, z: float, facing: Vector3, pool_yaw: float) -> void:
@@ -474,9 +374,14 @@ func _apply_time(preset: String) -> void:
 	moon.light_color = sun_color
 	moon.light_energy = sun
 	moon.rotation_degrees = sun_rotation
+	# 白天晴天开启太阳阴影，让人物、建筑、树木“落地”；夜晚与雨天关闭以省 GPU。
+	moon.shadow_enabled = (night < 0.2 and not rainy)
 
 	_pool_mat.emission_energy_multiplier = night * 0.72
 	pools.visible = night > 0.01
+	pools.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lamp_glow_mat.emission_energy_multiplier = night * 4.0
 	for lamp in _street_lights:
 		lamp.light_energy = night * 2.2

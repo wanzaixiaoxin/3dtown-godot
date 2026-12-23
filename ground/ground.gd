@@ -58,6 +58,9 @@ func _ready() -> void:
 	if markings != null:
 		markings.mesh = _build_markings(span)
 
+	for flat in [base, roads, plaza, street_paving, markings]:
+		if flat != null:
+			(flat as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 地板碰撞：BoxShape3D 顶面与 GROUND_Y 对齐，玩家落在这里
 	var floor_box: BoxShape3D = BoxShape3D.new()
 	floor_box.size = Vector3(span, 2.0, span)

@@ -152,6 +152,26 @@ var _plate_mm: Dictionary = {}
 var _brand_mm: Array[MultiMesh] = []
 var _plate_atlases: Dictionary = {}
 var _labels_ready: bool = false
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _poses: PackedVector3Array = PackedVector3Array()
+var _fwds: PackedVector3Array = PackedVector3Array()
+var _hw: PackedFloat32Array = PackedFloat32Array()
+var _hl: PackedFloat32Array = PackedFloat32Array()
+var _grid: Dictionary = {}
+var _buckets: Array = []
+var _buckets_used: int = 0
+var _hidden_xf: Transform3D = Transform3D(
+	Basis.from_scale(Vector3(HIDDEN, HIDDEN, HIDDEN)), Vector3(0.0, -1000.0, 0.0))
+var _red_vis: Array[Transform3D] = []
+var _yel_vis: Array[Transform3D] = []
+var _grn_vis: Array[Transform3D] = []
+var _red_hid: Array[Transform3D] = []
+var _yel_hid: Array[Transform3D] = []
+var _grn_hid: Array[Transform3D] = []
+var _sig_z_last: int = -1
+var _sig_x_last: int = -1
+var _lamp_night_last: float = -1.0
+var _spec_by_shape: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -165,9 +185,11 @@ func _ready() -> void:
 		_roads.append(float(line))
 
 	GameState.time_changed.connect(_on_time_changed)
+	_rng.seed = Config.CITY_SEED + 5151
 	_build_vehicles()
 	await _setup_vehicle_labels()
 	_build_signals()
+	_init_instance_statics()
 	_apply_lamp_energy()
 	_render()
 	_update_signals()
@@ -529,12 +551,20 @@ func _build_vehicles() -> void:
 		shape_counts[TYPE_SHAPE[ti]] += 1
 
 	_shape_mm = []
+	_spec_by_shape.clear()
 	for s in range(SHAPES.size()):
+		_spec_by_shape.append(SHAPE_SPECS[SHAPES[s]])
 		var mm: MultiMesh = _new_multimesh(_shape_mesh(SHAPES[s]), shape_counts[s], true)
 		_body_nodes[s].multimesh = mm
 		_shape_mm.append(mm)
 
 	var wheel_mesh: ArrayMesh = _wheel_mesh()
+	for small_node in [_wheels, _rims, _headlights, _taillights, _brakelights, _trim, _extras, _signal_red, _signal_yellow, _signal_green] + _plate_nodes + _badge_nodes:
+		small_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for far_node in [_brakelights, _trim, _extras, _signal_red, _signal_yellow, _signal_green] + _plate_nodes + _badge_nodes:
+		far_node.visibility_range_end = 95.0
+		far_node.visibility_range_end_margin = 12.0
+		far_node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	_wheel_mm = _new_multimesh(wheel_mesh, Config.VEHICLE_COUNT * 4)
 	_wheels.multimesh = _wheel_mm
 	_wheels.material_override = _plain_material(Color(0.06, 0.06, 0.07, 1.0), 0.92, 0.0)
@@ -612,8 +642,19 @@ func _build_vehicles() -> void:
 			"plate_type": _plate_type_for(kind, i), "brand": _brand_for(kind, i),
 			"plate_local": 0, "brand_local": 0,
 			"turn": null, "rx": 0.0, "rz": 0.0, "ryaw": 0.0, "brake": false,
+			"brake_vis": false, "hidden_out": false,
 		})
 		cursor[shape] += 1
+
+	var total: int = _vehicles.size()
+	_poses.resize(total)
+	_fwds.resize(total)
+	_hw.resize(total)
+	_hl.resize(total)
+	for i in range(total):
+		var sz: Vector3 = _vehicles[i]["size"]
+		_hw[i] = sz.x * 0.5
+		_hl[i] = sz.z * 0.5
 
 
 func _setup_vehicle_labels() -> void:
@@ -648,10 +689,8 @@ func _setup_vehicle_labels() -> void:
 
 
 func _plate_atlas_material(texture: Texture2D) -> ShaderMaterial:
-	var shader: Shader = Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;\nvarying vec4 custom_data;\nvoid vertex() { custom_data = INSTANCE_CUSTOM; }\nvoid fragment() { vec2 cell = custom_data.rg; vec2 uv = (UV + cell) * 0.25; vec4 tex = texture(atlas, uv); ALBEDO = tex.rgb; ALPHA = tex.a; }"
 	var material: ShaderMaterial = ShaderMaterial.new()
-	material.shader = shader
+	material.shader = preload("res://shaders/plate_atlas.gdshader") as Shader
 	material.set_shader_parameter("atlas", texture)
 	return material
 
@@ -671,6 +710,10 @@ func _plate_number(type: int, variant: int) -> String:
 
 
 func _make_plate_atlas(type: int) -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		var img := Image.create(1024, 256, false, Image.FORMAT_RGBA8)
+		img.fill(_plate_color(type))
+		return ImageTexture.create_from_image(img)
 	var viewport: SubViewport = SubViewport.new()
 	viewport.size = Vector2i(1024, 256)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -689,6 +732,11 @@ func _make_plate_atlas(type: int) -> Texture2D:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var image: Image = viewport.get_texture().get_image()
+	if image == null or image.is_empty():
+		image = Image.create(1024, 256, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0.16, 0.20, 0.24, 1.0) if type == 0 else Color(0.10, 0.12, 0.16, 1.0))
+		viewport.queue_free()
+		return ImageTexture.create_from_image(image)
 	image.generate_mipmaps()
 	var texture: ImageTexture = ImageTexture.create_from_image(image)
 	viewport.queue_free()
@@ -696,6 +744,10 @@ func _make_plate_atlas(type: int) -> Texture2D:
 
 
 func _make_badge_texture(brand: int) -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		var img := Image.create(512, 96, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.06, 0.08, 0.11, 1.0))
+		return ImageTexture.create_from_image(img)
 	var viewport: SubViewport = SubViewport.new()
 	viewport.size = Vector2i(512, 96)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -712,6 +764,11 @@ func _make_badge_texture(brand: int) -> Texture2D:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var image: Image = viewport.get_texture().get_image()
+	if image == null or image.is_empty():
+		image = Image.create(512, 96, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0.06, 0.08, 0.11, 1.0))
+		viewport.queue_free()
+		return ImageTexture.create_from_image(image)
 	image.generate_mipmaps()
 	var texture: ImageTexture = ImageTexture.create_from_image(image)
 	viewport.queue_free()
@@ -749,12 +806,26 @@ func _build_signals() -> void:
 	_signal_heads.multimesh = _head_box_mm
 	_signal_heads.material_override = _plain_material(Color(0.10, 0.11, 0.12, 1.0), 0.6, 0.3)
 
+	_red_vis.clear()
+	_yel_vis.clear()
+	_grn_vis.clear()
+	_red_hid.clear()
+	_yel_hid.clear()
+	_grn_hid.clear()
 	for i in range(_signals.size()):
 		var s: Dictionary = _signals[i]
 		var pos: Vector3 = s["pos"]
 		var yaw: float = float(s["yaw"])
 		_write(_pole_mm, i, Vector3(pos.x, 1.95, pos.z), Vector3(0.18, 3.9, 0.18), 0.0)
 		_write(_head_box_mm, i, Vector3(pos.x, SIGNAL_HEAD_Y, pos.z), Vector3(0.52, 1.50, 0.34), yaw)
+		var origin: Vector3 = Vector3(pos.x, 0.0, pos.z) + Vector3(sin(yaw), 0.0, cos(yaw)) * 0.19
+		_red_vis.append(Transform3D(Basis(), origin + Vector3(0.0, SIGNAL_HEAD_Y + SIGNAL_LAMP_GAP, 0.0)))
+		_yel_vis.append(Transform3D(Basis(), origin + Vector3(0.0, SIGNAL_HEAD_Y, 0.0)))
+		_grn_vis.append(Transform3D(Basis(), origin + Vector3(0.0, SIGNAL_HEAD_Y - SIGNAL_LAMP_GAP, 0.0)))
+		var hscale := Basis.from_scale(Vector3(HIDDEN, HIDDEN, HIDDEN))
+		_red_hid.append(Transform3D(hscale, origin + Vector3(0.0, SIGNAL_HEAD_Y + SIGNAL_LAMP_GAP, 0.0)))
+		_yel_hid.append(Transform3D(hscale, origin + Vector3(0.0, SIGNAL_HEAD_Y, 0.0)))
+		_grn_hid.append(Transform3D(hscale, origin + Vector3(0.0, SIGNAL_HEAD_Y - SIGNAL_LAMP_GAP, 0.0)))
 
 	var sphere: SphereMesh = SphereMesh.new()
 	sphere.radius = 0.165
@@ -779,20 +850,44 @@ func _write(mm: MultiMesh, index: int, pos: Vector3, scale: Vector3, yaw: float)
 	mm.set_instance_transform(index, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), pos))
 
 
-func _render_vehicle_labels(i: int, v: Dictionary, base: Vector3, forward: Vector3,
-		yaw: float, front: Array, rear: Array, plate_y: float) -> void:
-	var type: int = int(v["plate_type"])
-	var plate_local: int = int(v["plate_local"])
-	var cell: Color = Color(float(i % 4), float((i / 4) % 4), 0.0, 0.0)
-	var front_pos: Vector3 = base + forward * (float(front[0]) + 0.07) + Vector3(0.0, plate_y, 0.0)
-	_write(_plate_mm[type], plate_local * 2, front_pos, Vector3(0.44, 0.16, 1.0), yaw)
-	_plate_mm[type].set_instance_custom_data(plate_local * 2, cell)
-	var rear_pos: Vector3 = base + forward * (float(rear[0]) - 0.07) + Vector3(0.0, plate_y, 0.0)
-	_write(_plate_mm[type], plate_local * 2 + 1, rear_pos, Vector3(0.44, 0.16, 1.0), yaw + PI)
-	_plate_mm[type].set_instance_custom_data(plate_local * 2 + 1, cell)
-	var brand: int = int(v["brand"])
-	var badge_pos: Vector3 = rear_pos + Vector3(0.0, 0.19, 0.0)
-	_write(_brand_mm[brand], int(v["brand_local"]), badge_pos, Vector3(0.60, 0.15, 1.0), yaw + PI)
+# 车漆 / 货箱 / 后视镜 / 车牌 / 车标颜色与车牌 UV custom_data 在运行期不变，
+# 只在初始化写入一次；固定隐藏的槽位也在这里一次性摆好。
+func _init_instance_statics() -> void:
+	for i in range(_vehicles.size()):
+		var v: Dictionary = _vehicles[i]
+		_shape_mm[int(v["shape"])].set_instance_color(int(v["local"]), v["paint"])
+		if (_spec_by_shape[int(v["shape"])]).has("cargo"):
+			_cargo_mm.set_instance_color(i, v["cargo_color"])
+		_hide(_cargo_mm, i)
+		_hide(_trim_mm, i * 3 + 2)
+		for k in range(2):
+			_hide(_brake_mm, i * 2 + k)
+		var kind: String = str(v["kind"])
+		var paint: Color = v["paint"]
+		if kind == "taxi":
+			_extra_mm.set_instance_color(i * 8, Color(1.0, 0.86, 0.20, 1.0))
+			_hide(_extra_mm, i * 8 + 1)
+		elif kind == "police":
+			_extra_mm.set_instance_color(i * 8, Color(0.10, 0.30, 0.95, 1.0))
+			_extra_mm.set_instance_color(i * 8 + 1, Color(0.92, 0.12, 0.10, 1.0))
+		else:
+			_hide(_extra_mm, i * 8)
+			_hide(_extra_mm, i * 8 + 1)
+		var mirror_col: Color = paint.darkened(0.08)
+		_extra_mm.set_instance_color(i * 8 + 2, mirror_col)
+		_extra_mm.set_instance_color(i * 8 + 3, mirror_col)
+		var plate_col: Color = _plate_color(int(v["plate_type"]))
+		_extra_mm.set_instance_color(i * 8 + 4, plate_col)
+		_extra_mm.set_instance_color(i * 8 + 5, plate_col)
+		var handle_col := Color(0.65, 0.68, 0.70, 1.0)
+		_extra_mm.set_instance_color(i * 8 + 6, handle_col)
+		_extra_mm.set_instance_color(i * 8 + 7, handle_col)
+		var ptype: int = int(v["plate_type"])
+		var plocal: int = int(v["plate_local"])
+		if _plate_mm.has(ptype):
+			var cell := Color(float(i % 4), float((i / 4) % 4), 0.0, 0.0)
+			(_plate_mm[ptype] as MultiMesh).set_instance_custom_data(plocal * 2, cell)
+			(_plate_mm[ptype] as MultiMesh).set_instance_custom_data(plocal * 2 + 1, cell)
 
 
 func _hide_vehicle_labels(i: int, v: Dictionary) -> void:
@@ -825,24 +920,10 @@ func _hide_vehicle(i: int) -> void:
 
 
 func _hide(mm: MultiMesh, index: int) -> void:
-	mm.set_instance_transform(index, Transform3D(
-		Basis().scaled(Vector3(HIDDEN, HIDDEN, HIDDEN)),
-		Vector3(0.0, -1000.0, 0.0),
-	))
+	mm.set_instance_transform(index, _hidden_xf)
 
 
 # ---------- 行驶逻辑 ----------
-
-func _next_intersection(v: Dictionary) -> Dictionary:
-	var best: float = 1.0e9
-	var cross: float = 0.0
-	for line in SIGNAL_LINES:
-		var d: float = (float(line) - float(v["p"])) * float(v["dir"])
-		if d > 0.5 and d < best:
-			best = d
-			cross = float(line)
-	return {"distance": best, "cross": cross}
-
 
 func _begin_turn(v: Dictionary, cross: float, rng: RandomNumberGenerator) -> void:
 	var old_axis: String = str(v["axis"])
@@ -900,13 +981,17 @@ func _advance_turn(v: Dictionary, dt: float) -> void:
 		v["speed"] = maxf(2.5, float(v["speed"]) * 0.75)
 
 
+const _LANE_STEPS: Array[int] = [-1, 0, 1]
+
 func _update_vehicles(dt: float) -> void:
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = int(_time * 1000.0) + 17
-	var pose_data: Array[Dictionary] = []
-	pose_data.resize(_allowed)
-	var grid: Dictionary = {}
-	for j in range(_allowed):
+	var n: int = mini(_allowed, _vehicles.size())
+	_grid.clear()
+	for b in range(_buckets_used):
+		(_buckets[b] as Array).clear()
+	_buckets_used = 0
+	var sig_z: int = Config.signal_state("z", _time)
+	var sig_x: int = Config.signal_state("x", _time)
+	for j in range(n):
 		var other: Dictionary = _vehicles[j]
 		var pose: Vector3
 		var yaw: float
@@ -914,30 +999,48 @@ func _update_vehicles(dt: float) -> void:
 			pose = Vector3(float(other["rx"]), 0.0, float(other["rz"]))
 			yaw = float(other["ryaw"])
 		else:
-			pose = _pose(str(other["axis"]), float(other["road"]), int(other["dir"]),
-				_lane_offset(float(other["road"]), int(other["lane"])), float(other["p"]))
-			yaw = _yaw_of(str(other["axis"]), int(other["dir"]))
-		pose_data[j] = {"pose": pose, "yaw": yaw}
-		var cell: Vector2i = Vector2i(floori(pose.x / 12.0), floori(pose.z / 12.0))
-		if not grid.has(cell):
-			grid[cell] = []
-		(grid[cell] as Array).append(j)
-	for i in range(_vehicles.size()):
-		if i >= _allowed:  # 夜间休眠车辆保留状态，不更新也不渲染
-			continue
+			var oaxis: String = other["axis"]
+			var odir: int = int(other["dir"])
+			var oroad: float = other["road"]
+			var olane: int = int(other["lane"])
+			var ooff: float = (5.25 if olane == 1 else (1.75 if olane == 0 else 5.25)) if absf(oroad) <= 100.01 else 1.75
+			pose = Vector3(oroad - ooff * float(odir), 0.0, float(other["p"])) if oaxis == "z" else Vector3(float(other["p"]), 0.0, oroad + ooff * float(odir))
+			yaw = (0.0 if odir > 0 else PI) if oaxis == "z" else (PI * 0.5 if odir > 0 else -PI * 0.5)
+		_poses[j] = pose
+		_fwds[j] = Vector3(sin(yaw), 0.0, cos(yaw))
+		var cell := Vector2i(floori(pose.x / 12.0), floori(pose.z / 12.0))
+		var slot: int = int(_grid.get(cell, -1))
+		if slot < 0:
+			slot = _buckets_used
+			_buckets_used += 1
+			if slot >= _buckets.size():
+				_buckets.append([])
+			_grid[cell] = slot
+		(_buckets[slot] as Array).append(j)
+
+	for i in range(n):
 		var v: Dictionary = _vehicles[i]
 		if v["turn"] != null:
 			_advance_turn(v, dt)
 			continue
 
 		var target: float = float(v["target"])
-		var nxt: Dictionary = _next_intersection(v)
-		var dist: float = float(nxt["distance"])
-		var cross: float = float(nxt["cross"])
+		var dist: float = 1.0e9
+		var cross: float = 0.0
+		var vp: float = float(v["p"])
+		var dir_nxt: int = int(v["dir"])
+		for line in SIGNAL_LINES:
+			var dline: float = (line - vp) * float(dir_nxt)
+			if dline > 0.5 and dline < dist:
+				dist = dline
+				cross = line
 		var box_half: float = Config.road_width(cross) * 0.5
+		var vsize: Vector3 = v["size"]
+		var half_l: float = _hl[i]
 		# 停止线在路口框外 STOP_LINE_OFFSET 处，再加半个车长
-		var stop_dist: float = box_half + Config.STOP_LINE_OFFSET + float(v["size"].z) * 0.5 + 0.4
-		var state: int = Config.signal_state(str(v["axis"]), _time)
+		var stop_dist: float = box_half + Config.STOP_LINE_OFFSET + half_l + 0.4
+		var axis: String = v["axis"]
+		var state: int = sig_z if axis == "z" else sig_x
 		var braking: bool = false
 
 		if state != 0:
@@ -950,40 +1053,34 @@ func _update_vehicles(dt: float) -> void:
 
 		# 跟车：空间避让。任何落在本车「前方走廊」内的车都算前车（含正在转弯的车），
 		# 不再只比对同车道编号 —— 旧实现会漏掉转弯车与邻车道加宽车，造成穿模。
-		var half_w: float = float(v["size"].x) * 0.5
-		var half_l: float = float(v["size"].z) * 0.5
-		var my_off: float = _lane_offset(float(v["road"]), int(v["lane"]))
-		var my_pose: Vector3 = _pose(str(v["axis"]), float(v["road"]), int(v["dir"]), my_off, float(v["p"]))
-		var my_yaw: float = _yaw_of(str(v["axis"]), int(v["dir"]))
-		var my_fwd: Vector3 = Vector3(sin(my_yaw), 0.0, cos(my_yaw))
-		var my_right: Vector3 = Vector3(cos(my_yaw), 0.0, -sin(my_yaw))
-		var base_cell: Vector2i = Vector2i(floori(my_pose.x / 12.0), floori(my_pose.z / 12.0))
-		var axis: String = str(v["axis"])
+		var half_w: float = _hw[i]
 		var direction: int = int(v["dir"])
+		var my_fwd: Vector3 = _fwds[i]
+		var my_right := Vector3(my_fwd.z, 0.0, -my_fwd.x)
+		var my_pose: Vector3 = _poses[i]
+		var base_cell := Vector2i(floori(my_pose.x / 12.0), floori(my_pose.z / 12.0))
 		for step in range(5):
-			for lane in [-1, 0, 1]:
+			for lane in _LANE_STEPS:
 				var cell: Vector2i = base_cell + (Vector2i(lane, step * direction) if axis == "z" else Vector2i(step * direction, lane))
-				for j in grid.get(cell, []) as Array:
+				var slot: int = int(_grid.get(cell, -1))
+				if slot < 0:
+					continue
+				for j in (_buckets[slot] as Array):
 					if j == i:
 						continue
-					var other: Dictionary = _vehicles[j]
-					var data: Dictionary = pose_data[j]
-					var rel: Vector3 = (data["pose"] as Vector3) - my_pose
+					var rel: Vector3 = _poses[j] - my_pose
 					var ahead: float = rel.dot(my_fwd)
 					if ahead <= 0.0 or ahead > 34.0:
 						continue
 					var lateral: float = absf(rel.dot(my_right))
-					var o_half_w: float = float(other["size"].x) * 0.5
-					if lateral > half_w + o_half_w + 0.35:
+					if lateral > half_w + _hw[j] + 0.35:
 						continue
-					var o_fwd: Vector3 = Vector3(sin(float(data["yaw"])), 0.0, cos(float(data["yaw"])))
-					if o_fwd.dot(my_fwd) < -0.3 and float(other["speed"]) > 1.0:
+					if _fwds[j].dot(my_fwd) < -0.3 and float(_vehicles[j]["speed"]) > 1.0:
 						continue
-					var gap: float = ahead - half_l - float(other["size"].z) * 0.5
-					var min_gap: float = 2.6
-					if gap < min_gap + 8.0:
-						target = minf(target, maxf(0.0, (gap - min_gap) * 1.4))
-						if gap < min_gap + 2.0:
+					var gap: float = ahead - half_l - _hl[j]
+					if gap < 10.6:
+						target = minf(target, maxf(0.0, (gap - 2.6) * 1.4))
+						if gap < 4.6:
 							braking = true
 
 		v["brake"] = braking or float(v["speed"]) < 0.6
@@ -991,17 +1088,20 @@ func _update_vehicles(dt: float) -> void:
 		v["p"] = float(v["p"]) + float(v["speed"]) * float(v["dir"]) * dt
 
 		# 步行街只直行通过，不允许车辆转入。
-		if dist <= box_half and state == 0 and Config.is_traffic_road(cross) and rng.randf() < Config.TRAFFIC_TURN_PROB:
-			_begin_turn(v, cross, rng)
+		if dist <= box_half and state == 0 and Config.is_traffic_road(cross) and _rng.randf() < Config.TRAFFIC_TURN_PROB:
+			_begin_turn(v, cross, _rng)
 
 		# 出城折返，保持路上车辆总数恒定
 		if absf(float(v["p"])) > 236.0:
 			v["p"] = signf(float(v["p"])) * 234.0
-			v["dir"] = -int(v["dir"])
+			v["dir"] = -direction
 			v["speed"] = 1.5
 
 
 func _apply_lamp_energy() -> void:
+	if absf(_night_amount - _lamp_night_last) < 0.0005:
+		return
+	_lamp_night_last = _night_amount
 	if _head_mat != null:
 		_head_mat.emission_energy_multiplier = 1.2 + _night_amount * 7.0
 	if _tail_mat != null:
@@ -1013,127 +1113,147 @@ func _apply_lamp_energy() -> void:
 # ---------- 渲染 ----------
 
 func _render() -> void:
-	for i in range(_vehicles.size()):
+	var n: int = _vehicles.size()
+	for i in range(n):
 		var v: Dictionary = _vehicles[i]
-		var shape: int = int(v["shape"])
-		var mm: MultiMesh = _shape_mm[shape]
-		var local: int = int(v["local"])
-		var spec: Dictionary = SHAPE_SPECS[SHAPES[shape]]
 		if i >= _allowed:
-			_hide(mm, local)
-			for wk in range(4):
-				_hide(_wheel_mm, i * 4 + wk)
-				_hide(_rim_mm, i * 4 + wk)
-			for k in range(2):
-				_hide(_head_mm, i * 2 + k)
-				_hide(_tail_mm, i * 2 + k)
-				_hide(_brake_mm, i * 2 + k)
-			for k in range(8):
-				_hide(_extra_mm, i * 8 + k)
-			for k in range(3):
-				_hide(_trim_mm, i * 3 + k)
-			_hide(_cargo_mm, i)
-			_hide_vehicle_labels(i, v)
+			if not bool(v.get("hidden_out", false)):
+				_hide_vehicle(i)
+				v["hidden_out"] = true
 			continue
+		if bool(v.get("hidden_out", false)):
+			v["hidden_out"] = false
 
-		var pose: Vector3
+		var shape: int = int(v["shape"])
+		var spec: Dictionary = _spec_by_shape[shape]
+		var base: Vector3
 		var yaw: float
+		var axis: String = v["axis"]
+		var dir: int = int(v["dir"])
 		if v["turn"] != null:
-			pose = Vector3(float(v["rx"]), 0.0, float(v["rz"]))
+			base = Vector3(float(v["rx"]), ROAD_TOP, float(v["rz"]))
 			yaw = float(v["ryaw"])
 		else:
-			var off: float = _lane_offset(float(v["road"]), int(v["lane"]))
-			pose = _pose(str(v["axis"]), float(v["road"]), int(v["dir"]), off, float(v["p"]))
-			yaw = _yaw_of(str(v["axis"]), int(v["dir"]))
-		var base: Vector3 = Vector3(pose.x, ROAD_TOP, pose.z)
-		var forward: Vector3 = Vector3(sin(yaw), 0.0, cos(yaw))
-		var right: Vector3 = Vector3(cos(yaw), 0.0, -sin(yaw))
+			var road: float = v["road"]
+			var lane_i: int = int(v["lane"])
+			var off: float = (5.25 if lane_i == 1 else (1.75 if lane_i == 0 else 5.25)) if absf(road) <= 100.01 else 1.75
+			var p: float = float(v["p"])
+			if axis == "z":
+				base = Vector3(road - off * float(dir), ROAD_TOP, p)
+			else:
+				base = Vector3(p, ROAD_TOP, road + off * float(dir))
+			yaw = (0.0 if dir > 0 else PI) if axis == "z" else (PI * 0.5 if dir > 0 else -PI * 0.5)
+		# 用车体朝向的 sin/cos 直接构造三个基向量（Vector3 不装箱，避免 Basis 堆分配）
+		var sin_y: float = sin(yaw)
+		var cos_y: float = cos(yaw)
+		var bx := Vector3(cos_y, 0.0, -sin_y)
+		var by := Vector3(0.0, 1.0, 0.0)
+		var bz := Vector3(sin_y, 0.0, cos_y)
+		var fwd := bz
+		var right := bx
+		# 车牌背面朝向 yaw+PI，即绕 Y 再转 180°
+		var r_bx := Vector3(-cos_y, 0.0, sin_y)
+		var r_bz := Vector3(-sin_y, 0.0, -cos_y)
 
-		mm.set_instance_transform(local, Transform3D(Basis(Vector3.UP, yaw), base))
-		mm.set_instance_color(local, v["paint"])
+		(_shape_mm[shape] as MultiMesh).set_instance_transform(int(v["local"]), Transform3D(bx, by, bz, base))
 
-		# 车轮 + 轮毂
+		# 车轮 + 轮毂（wk 顺序与原实现一致：前左 / 前右 / 后左 / 后右）
 		var wheel: Dictionary = spec["wheel"]
 		var wr: float = float(wheel["r"])
 		var ww: float = float(wheel["w"])
 		var wx: float = float(wheel["x"])
-		for wk in range(4):
-			var fs: float = 1.0 if wk < 2 else -1.0
-			var ss: float = 1.0 if wk % 2 == 0 else -1.0
-			var wz: float = float(wheel["zf"]) if fs > 0.0 else float(wheel["zr"])
-			var wp: Vector3 = base + forward * wz + right * (wx * ss) + Vector3(0.0, wr, 0.0)
-			_write(_wheel_mm, i * 4 + wk, wp, Vector3(ww, wr * 2.0, wr * 2.0), yaw)
-			_write(_rim_mm, i * 4 + wk, wp, Vector3(ww * 1.05, wr * 1.1, wr * 1.1), yaw)
+		var wy: float = wr
+		var wzf: float = float(wheel["zf"])
+		var wzr: float = float(wheel["zr"])
+		var w0 := Vector3(ww, wr * 2.0, wr * 2.0)
+		var w1 := Vector3(ww * 1.05, wr * 1.1, wr * 1.1)
+		var b0 := base + Vector3(0.0, wy, 0.0)
+		var wb := i * 4
+		var p0: Vector3 = b0 + fwd * wzf + right * wx
+		_wheel_mm.set_instance_transform(wb, Transform3D(bx * w0.x, by * w0.y, bz * w0.z, p0))
+		_rim_mm.set_instance_transform(wb, Transform3D(bx * w1.x, by * w1.y, bz * w1.z, p0))
+		var p1: Vector3 = b0 + fwd * wzf - right * wx
+		_wheel_mm.set_instance_transform(wb + 1, Transform3D(bx * w0.x, by * w0.y, bz * w0.z, p1))
+		_rim_mm.set_instance_transform(wb + 1, Transform3D(bx * w1.x, by * w1.y, bz * w1.z, p1))
+		var p2: Vector3 = b0 + fwd * wzr + right * wx
+		_wheel_mm.set_instance_transform(wb + 2, Transform3D(bx * w0.x, by * w0.y, bz * w0.z, p2))
+		_rim_mm.set_instance_transform(wb + 2, Transform3D(bx * w1.x, by * w1.y, bz * w1.z, p2))
+		var p3: Vector3 = b0 + fwd * wzr - right * wx
+		_wheel_mm.set_instance_transform(wb + 3, Transform3D(bx * w0.x, by * w0.y, bz * w0.z, p3))
+		_rim_mm.set_instance_transform(wb + 3, Transform3D(bx * w1.x, by * w1.y, bz * w1.z, p3))
 
 		# 前大灯 / 尾灯 / 刹车灯
 		var lamp: Dictionary = spec["lamp"]
 		var ly: float = float(lamp["y"])
 		var lx: float = float(lamp["x"])
+		var lzf: float = float(lamp["zf"])
+		var lzr: float = float(lamp["zr"])
+		var up_l := Vector3(0.0, ly, 0.0)
+		var hp0: Vector3 = base + up_l + fwd * lzf - right * lx
+		var hp1: Vector3 = base + up_l + fwd * lzf + right * lx
+		var tp0: Vector3 = base + up_l + fwd * lzr - right * lx
+		var tp1: Vector3 = base + up_l + fwd * lzr + right * lx
+		var lb0 := i * 2
+		_head_mm.set_instance_transform(lb0, Transform3D(bx * 0.30, by * 0.12, bz * 0.05, hp0))
+		_head_mm.set_instance_transform(lb0 + 1, Transform3D(bx * 0.30, by * 0.12, bz * 0.05, hp1))
+		_tail_mm.set_instance_transform(lb0, Transform3D(bx * 0.30, by * 0.11, bz * 0.05, tp0))
+		_tail_mm.set_instance_transform(lb0 + 1, Transform3D(bx * 0.30, by * 0.11, bz * 0.05, tp1))
 		var braking: bool = bool(v["brake"])
-		for k in range(2):
-			var side: float = -1.0 if k == 0 else 1.0
-			var hp: Vector3 = base + forward * float(lamp["zf"]) + right * (lx * side) + Vector3(0.0, ly, 0.0)
-			_write(_head_mm, i * 2 + k, hp, Vector3(0.30, 0.12, 0.05), yaw)
-			var tp: Vector3 = base + forward * float(lamp["zr"]) + right * (lx * side) + Vector3(0.0, ly, 0.0)
-			_write(_tail_mm, i * 2 + k, tp, Vector3(0.30, 0.11, 0.05), yaw)
-			if braking:
-				_write(_brake_mm, i * 2 + k, tp + forward * -0.012, Vector3(0.34, 0.14, 0.05), yaw)
-			else:
-				_hide(_brake_mm, i * 2 + k)
+		if braking:
+			_brake_mm.set_instance_transform(lb0, Transform3D(bx * 0.34, by * 0.14, bz * 0.05, tp0 - fwd * 0.012))
+			_brake_mm.set_instance_transform(lb0 + 1, Transform3D(bx * 0.34, by * 0.14, bz * 0.05, tp1 - fwd * 0.012))
+		elif bool(v.get("brake_vis", false)):
+			_hide(_brake_mm, lb0)
+			_hide(_brake_mm, lb0 + 1)
+		v["brake_vis"] = braking
 
 		# 保险杠 / 底盘（深色件）
 		var lower: Array = spec["lower"]
 		var front: Array = lower[lower.size() - 1]
 		var rear: Array = lower[0]
-		_write(_trim_mm, i * 3, base + forward * (float(front[0]) + 0.005) + Vector3(0.0, float(front[1]) + 0.06, 0.0),
-			Vector3(float(front[3]) * 1.8, 0.10, 0.08), yaw)
+		var fz0: float = float(front[0])
+		var fy0: float = float(front[1])
+		var fhw: float = float(front[3])
+		var rz0: float = float(rear[0])
+		_trim_mm.set_instance_transform(i * 3, Transform3D(bx * (fhw * 1.8), by * 0.10, bz * 0.08,
+			base + fwd * (fz0 + 0.005) + Vector3(0.0, fy0 + 0.06, 0.0)))
 		if spec.has("chassis"):
 			var ch: Dictionary = spec["chassis"]
 			var cz: float = (float(ch["z0"]) + float(ch["z1"])) * 0.5
 			var cy: float = (float(ch["y0"]) + float(ch["y1"])) * 0.5
-			_write(_trim_mm, i * 3 + 1, base + forward * cz + Vector3(0.0, cy, 0.0),
-				Vector3(float(ch["hw"]) * 2.0, float(ch["y1"]) - float(ch["y0"]), float(ch["z1"]) - float(ch["z0"])), yaw)
-			_hide(_trim_mm, i * 3 + 2)
+			_trim_mm.set_instance_transform(i * 3 + 1, Transform3D(
+				bx * (float(ch["hw"]) * 2.0), by * (float(ch["y1"]) - float(ch["y0"])), bz * (float(ch["z1"]) - float(ch["z0"])),
+				base + fwd * cz + Vector3(0.0, cy, 0.0)))
 		else:
-			_write(_trim_mm, i * 3 + 1, base + forward * (float(rear[0]) - 0.005) + Vector3(0.0, float(rear[1]) + 0.06, 0.0),
-				Vector3(float(rear[3]) * 1.8, 0.10, 0.08), yaw)
-			_hide(_trim_mm, i * 3 + 2)
+			_trim_mm.set_instance_transform(i * 3 + 1, Transform3D(bx * (float(rear[3]) * 1.8), by * 0.10, bz * 0.08,
+				base + fwd * (rz0 - 0.005) + Vector3(0.0, float(rear[1]) + 0.06, 0.0)))
 
 		# 货车货箱（颜色独立于驾驶室）
 		if spec.has("cargo"):
 			var cg: Dictionary = spec["cargo"]
 			var gz: float = (float(cg["z0"]) + float(cg["z1"])) * 0.5
 			var gy: float = (float(cg["y0"]) + float(cg["y1"])) * 0.5
-			_write(_cargo_mm, i, base + forward * gz + Vector3(0.0, gy, 0.0),
-				Vector3(float(cg["hw"]) * 2.0, float(cg["y1"]) - float(cg["y0"]), float(cg["z1"]) - float(cg["z0"])), yaw)
-			_cargo_mm.set_instance_color(i, v["cargo_color"])
-		else:
-			_hide(_cargo_mm, i)
+			_cargo_mm.set_instance_transform(i, Transform3D(
+				bx * (float(cg["hw"]) * 2.0), by * (float(cg["y1"]) - float(cg["y0"])), bz * (float(cg["z1"]) - float(cg["z0"])),
+				base + fwd * gz + Vector3(0.0, gy, 0.0)))
 
 		# 出租车顶灯 / 警车警灯
-		var kind: String = str(v["kind"])
+		var kind: String = v["kind"]
 		if kind == "taxi" and spec.has("cabin"):
 			var roof_y: float = float(spec["cabin"]["yt"])
 			var zc: float = (float(spec["cabin"]["zt0"]) + float(spec["cabin"]["zt1"])) * 0.5
-			_write(_extra_mm, i * 8, base + forward * zc + Vector3(0.0, roof_y + 0.09, 0.0),
-				Vector3(0.52, 0.18, 0.22), yaw)
-			_extra_mm.set_instance_color(i * 8, Color(1.0, 0.86, 0.20, 1.0))
-			_hide(_extra_mm, i * 8 + 1)
+			_extra_mm.set_instance_transform(i * 8, Transform3D(bx * 0.52, by * 0.18, bz * 0.22,
+				base + fwd * zc + Vector3(0.0, roof_y + 0.09, 0.0)))
 		elif kind == "police" and spec.has("cabin"):
 			var roof_y2: float = float(spec["cabin"]["yt"])
 			var zc2: float = (float(spec["cabin"]["zt0"]) + float(spec["cabin"]["zt1"])) * 0.5
-			var ep: Vector3 = base + forward * zc2 + Vector3(0.0, roof_y2 + 0.07, 0.0)
-			_write(_extra_mm, i * 8, ep + right * 0.28, Vector3(0.52, 0.12, 0.26), yaw)
-			_extra_mm.set_instance_color(i * 8, Color(0.10, 0.30, 0.95, 1.0))
-			_write(_extra_mm, i * 8 + 1, ep - right * 0.28, Vector3(0.52, 0.12, 0.26), yaw)
-			_extra_mm.set_instance_color(i * 8 + 1, Color(0.92, 0.12, 0.10, 1.0))
-		else:
-			_hide(_extra_mm, i * 8)
-			_hide(_extra_mm, i * 8 + 1)
+			var ep: Vector3 = base + fwd * zc2 + Vector3(0.0, roof_y2 + 0.07, 0.0)
+			_extra_mm.set_instance_transform(i * 8, Transform3D(bx * 0.52, by * 0.12, bz * 0.26, ep + right * 0.28))
+			_extra_mm.set_instance_transform(i * 8 + 1, Transform3D(bx * 0.52, by * 0.12, bz * 0.26, ep - right * 0.28))
 
 		var mirror_y: float = 1.55
-		var mirror_z: float = float(front[0]) - 0.9
-		var mirror_x: float = float(front[3]) + 0.12
+		var mirror_z: float = fz0 - 0.9
+		var mirror_x: float = fhw + 0.12
 		var handle_y: float = 1.0
 		if spec.has("cabin"):
 			var cabin: Dictionary = spec["cabin"]
@@ -1141,38 +1261,50 @@ func _render() -> void:
 			mirror_z = float(cabin["zb1"]) - 0.20
 			mirror_x = float(cabin["wb"]) + 0.14
 			handle_y = float(cabin["yb"]) - 0.10
-		for side in [-1.0, 1.0]:
-			var detail_i: int = i * 8 + 2 + (0 if side < 0.0 else 1)
-			var mp: Vector3 = base + forward * mirror_z + right * mirror_x * float(side) + Vector3(0.0, mirror_y, 0.0)
-			_write(_extra_mm, detail_i, mp, Vector3(0.22, 0.12, 0.32), yaw)
-			_extra_mm.set_instance_color(detail_i, (v["paint"] as Color).darkened(0.08))
-			var hp: Vector3 = base + forward * (mirror_z - 0.85) + right * (mirror_x - 0.06) * float(side) + Vector3(0.0, handle_y, 0.0)
-			_write(_extra_mm, i * 8 + 6 + (0 if side < 0.0 else 1), hp, Vector3(0.055, 0.055, 0.24), yaw)
-			_extra_mm.set_instance_color(i * 8 + 6 + (0 if side < 0.0 else 1), Color(0.65, 0.68, 0.70, 1.0))
-		var plate_y: float = maxf(0.40, float(front[1]) + 0.14)
-		_write(_extra_mm, i * 8 + 4, base + forward * (float(front[0]) + 0.045) + Vector3(0.0, plate_y, 0.0),
-			Vector3(0.42, 0.16, 0.04), yaw)
-		_extra_mm.set_instance_color(i * 8 + 4, _plate_color(int(v["plate_type"])))
-		_write(_extra_mm, i * 8 + 5, base + forward * (float(rear[0]) - 0.045) + Vector3(0.0, plate_y, 0.0),
-			Vector3(0.42, 0.16, 0.04), yaw)
-		_extra_mm.set_instance_color(i * 8 + 5, _plate_color(int(v["plate_type"])))
-		_render_vehicle_labels(i, v, base, forward, yaw, front, rear, plate_y)
+		var m_c := Vector3(0.22, 0.12, 0.32)
+		var h_c := Vector3(0.055, 0.055, 0.24)
+		var mp_l: Vector3 = base + fwd * mirror_z - right * mirror_x + Vector3(0.0, mirror_y, 0.0)
+		var mp_r: Vector3 = base + fwd * mirror_z + right * mirror_x + Vector3(0.0, mirror_y, 0.0)
+		_extra_mm.set_instance_transform(i * 8 + 2, Transform3D(bx * m_c.x, by * m_c.y, bz * m_c.z, mp_l))
+		_extra_mm.set_instance_transform(i * 8 + 3, Transform3D(bx * m_c.x, by * m_c.y, bz * m_c.z, mp_r))
+		var hmz: float = mirror_z - 0.85
+		var hmx: float = mirror_x - 0.06
+		_extra_mm.set_instance_transform(i * 8 + 6, Transform3D(bx * h_c.x, by * h_c.y, bz * h_c.z,
+			base + fwd * hmz - right * hmx + Vector3(0.0, handle_y, 0.0)))
+		_extra_mm.set_instance_transform(i * 8 + 7, Transform3D(bx * h_c.x, by * h_c.y, bz * h_c.z,
+			base + fwd * hmz + right * hmx + Vector3(0.0, handle_y, 0.0)))
+		var plate_y: float = maxf(0.40, fy0 + 0.14)
+		_extra_mm.set_instance_transform(i * 8 + 4, Transform3D(bx * 0.42, by * 0.16, bz * 0.04,
+			base + fwd * (fz0 + 0.045) + Vector3(0.0, plate_y, 0.0)))
+		_extra_mm.set_instance_transform(i * 8 + 5, Transform3D(bx * 0.42, by * 0.16, bz * 0.04,
+			base + fwd * (rz0 - 0.045) + Vector3(0.0, plate_y, 0.0)))
+
+		# 车牌 + 车标（custom_data 与颜色在 _init_instance_statics 已写好）
+		var type: int = int(v["plate_type"])
+		var plocal: int = int(v["plate_local"])
+		var rear_pos: Vector3 = base + fwd * (rz0 - 0.07) + Vector3(0.0, plate_y, 0.0)
+		(_plate_mm[type] as MultiMesh).set_instance_transform(plocal * 2, Transform3D(
+			bx * 0.44, by * 0.16, bz * 1.0,
+			base + fwd * (fz0 + 0.07) + Vector3(0.0, plate_y, 0.0)))
+		(_plate_mm[type] as MultiMesh).set_instance_transform(plocal * 2 + 1, Transform3D(
+			r_bx * 0.44, by * 0.16, r_bz * 1.0, rear_pos))
+		(_brand_mm[int(v["brand"])] as MultiMesh).set_instance_transform(int(v["brand_local"]), Transform3D(
+			r_bx * 0.60, by * 0.15, r_bz * 1.0, rear_pos + Vector3(0.0, 0.19, 0.0)))
 
 
 func _update_signals() -> void:
+	var sz: int = Config.signal_state("z", _time)
+	var sx: int = Config.signal_state("x", _time)
+	if sz == _sig_z_last and sx == _sig_x_last:
+		return
+	_sig_z_last = sz
+	_sig_x_last = sx
 	for i in range(_signals.size()):
 		var s: Dictionary = _signals[i]
-		var pos: Vector3 = s["pos"]
-		var yaw: float = float(s["yaw"])
-		var forward: Vector3 = Vector3(sin(yaw), 0.0, cos(yaw))
-		var state: int = Config.signal_state(str(s["axis"]), _time)
-		var origin: Vector3 = Vector3(pos.x, 0.0, pos.z) + forward * 0.19
-		var red_scale: float = 1.0 if state == 2 else HIDDEN
-		var yellow_scale: float = 1.0 if state == 1 else HIDDEN
-		var green_scale: float = 1.0 if state == 0 else HIDDEN
-		_write(_red_mm, i, origin + Vector3(0.0, SIGNAL_HEAD_Y + SIGNAL_LAMP_GAP, 0.0), Vector3(red_scale, red_scale, red_scale), 0.0)
-		_write(_yellow_mm, i, origin + Vector3(0.0, SIGNAL_HEAD_Y, 0.0), Vector3(yellow_scale, yellow_scale, yellow_scale), 0.0)
-		_write(_green_mm, i, origin + Vector3(0.0, SIGNAL_HEAD_Y - SIGNAL_LAMP_GAP, 0.0), Vector3(green_scale, green_scale, green_scale), 0.0)
+		var state: int = sz if str(s["axis"]) == "z" else sx
+		_red_mm.set_instance_transform(i, _red_vis[i] if state == 2 else _red_hid[i])
+		_yellow_mm.set_instance_transform(i, _yel_vis[i] if state == 1 else _yel_hid[i])
+		_green_mm.set_instance_transform(i, _grn_vis[i] if state == 0 else _grn_hid[i])
 
 
 func _process(delta: float) -> void:

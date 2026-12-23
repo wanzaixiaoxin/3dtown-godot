@@ -270,6 +270,16 @@ func ellipsoid(center: Vector3, size: Vector3, seg: int = 12, rings: int = 8) ->
 				quad(p0, p1, p2, p3, nrm)
 
 
+func append_geo(other: Geo) -> void:
+	var base: int = verts.size()
+	verts.append_array(other.verts)
+	normals.append_array(other.normals)
+	uvs.append_array(other.uvs)
+	colors.append_array(other.colors)
+	for idx in other.inds:
+		inds.append(base + int(idx))
+
+
 func arrays() -> Array:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

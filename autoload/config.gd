@@ -406,31 +406,29 @@ const NPC_NIGHT_SPEED_SCALE: float = 0.6
 
 # ---------- 小地图 ----------
 const MAP_LANDMARKS: Array = [
-	{"id":"street", "name":"商业街", "short":"街", "pos":Vector2(0.0, -55.0), "spawn":Vector3(0.0, 1.0, -70.0), "look":Vector3(0.0, 3.0, -52.0), "color":Color(1.0, 0.72, 0.30, 1.0)},
-	{"id":"school", "name":"动漫学校", "short":"校", "pos":Vector2(-150.0, -150.0), "spawn":Vector3(-150.0, 1.0, -115.0), "look":Vector3(-150.0, 5.0, -150.0), "color":Color(0.96, 0.82, 0.36, 1.0)},
-	{"id":"hospital", "name":"动漫医院", "short":"医", "pos":Vector2(50.0, -150.0), "spawn":Vector3(50.0, 1.0, -115.0), "look":Vector3(50.0, 10.0, -150.0), "color":Color(1.0, 0.40, 0.42, 1.0)},
-	{"id":"mall", "name":"动漫商场", "short":"商", "pos":Vector2(150.0, 150.0), "spawn":Vector3(150.0, 1.0, 190.0), "look":Vector3(150.0, 8.0, 150.0), "color":Color(0.36, 0.78, 1.0, 1.0)},
-	{"id":"amusement", "name":"梦幻游乐场", "short":"玩", "pos":Vector2(-150.0, 150.0), "spawn":Vector3(-150.0, 1.0, 188.0), "look":Vector3(-150.0, 10.0, 150.0), "color":Color(0.52, 0.94, 0.68, 1.0)},
-	{"id":"concert", "name":"夏日演唱会", "short":"演", "pos":Vector2(-50.0, 150.0), "spawn":Vector3(-50.0, 1.0, 184.0), "look":Vector3(-50.0, 5.0, 147.0), "color":Color(0.94, 0.52, 0.90, 1.0)},
-	{"id":"pond", "name":"湖畔", "short":"水", "pos":Vector2(-16.0, 16.0), "spawn":Vector3(-2.0, 1.0, 36.0), "look":Vector3(-16.0, 1.0, 16.0), "color":Color(0.30, 0.72, 0.96, 1.0)},
+	{"id":"street", "name":"商业街", "short":"街", "pos":Vector2(0.0, -55.0), "spawn":Vector3(0.0, 1.0, -70.0), "look":Vector3(0.0, 3.0, -52.0), "color":Color(1.0, 0.72, 0.30, 1.0), "desc": "古镇风情步行街主街，两侧是 8 种老字号的骑楼店铺、幌子与灯笼串，傍晚和入夜后最有味道。"},
+	{"id":"school", "name":"动漫学校", "short":"校", "pos":Vector2(-150.0, -150.0), "spawn":Vector3(-150.0, 1.0, -115.0), "look":Vector3(-150.0, 5.0, -150.0), "color":Color(0.96, 0.82, 0.36, 1.0), "desc": "镇东文教片区里的学校街区，红砖与坡顶建筑围合，放学时段常有行人经过。"},
+	{"id":"hospital", "name":"动漫医院", "short":"医", "pos":Vector2(50.0, -150.0), "spawn":Vector3(50.0, 1.0, -115.0), "look":Vector3(50.0, 10.0, -150.0), "color":Color(1.0, 0.40, 0.42, 1.0), "desc": "带红十字标识的综合医院大楼，周边是规整的城市干道与绿化。"},
+	{"id":"mall", "name":"动漫商场", "short":"商", "pos":Vector2(150.0, 150.0), "spawn":Vector3(150.0, 1.0, 190.0), "look":Vector3(150.0, 8.0, 150.0), "color":Color(0.36, 0.78, 1.0, 1.0), "desc": "南部商业片区的购物中心建筑，玻璃幕墙立面，靠近城市道路交叉口。"},
+	{"id":"amusement", "name":"梦幻游乐场", "short":"玩", "pos":Vector2(-150.0, 150.0), "spawn":Vector3(-150.0, 1.0, 188.0), "look":Vector3(-150.0, 10.0, 150.0), "color":Color(0.52, 0.94, 0.68, 1.0), "desc": "彩色摩天轮与游乐设施所在的主题游乐区，夜里霓虹与彩灯全开。"},
+	{"id":"concert", "name":"夏日演唱会", "short":"演", "pos":Vector2(-50.0, 150.0), "spawn":Vector3(-50.0, 1.0, 184.0), "look":Vector3(-50.0, 5.0, 147.0), "color":Color(0.94, 0.52, 0.90, 1.0), "desc": "夏季露天演唱会场地，舞台灯光与看台座位齐全，适合傍晚散步来看。"},
+	{"id":"pond", "name":"湖畔", "short":"水", "pos":Vector2(-16.0, 16.0), "spawn":Vector3(-2.0, 1.0, 36.0), "look":Vector3(-16.0, 1.0, 16.0), "color":Color(0.30, 0.72, 0.96, 1.0), "desc": "步行街旁的荷塘小景：六角亭、乌篷船与锦鲤池，靠近池边可以撒食喂锦鲤。"},
 ]
 
 # ---------- 固定机位 ----------
 # Godot 相机朝向：position -> target；参数对齐 town.config.json viewpoints
 const VIEWPOINTS: Dictionary = {
 	"street":  {"position":Vector3(0.0,6.2,-88.0),  "target":Vector3(0.0,1.6,-52.0)},
-	"water":   {"position":Vector3(-16.0,10.0,38.0),"target":Vector3(-16.0,0.8,14.0)},
-	"skyline": {"position":Vector3(150.0,115.0,165.0),"target":Vector3(10.0,16.0,-20.0)},
+	"water":   {"position":Vector3(-7.6,9.6,33.5),  "target":Vector3(-16.0,0.6,14.0)},
+	"skyline": {"position":Vector3(-6.0,68.0,232.0), "target":Vector3(8.0,28.0,-20.0)},
 }
 
-# ---------- 建造 ----------
-const BUILD_PLOT_X: float = 24.5
-const BUILD_PLOT_Z: float = 16.0
-const BUILD_GRID: float = 2.0
-const BUILD_SAVE_PATH: String = "user://godot_town_build.json"
-const BUILD_CATEGORIES: Array = [
-	{"name":"建筑", "items":["小民居","双层楼阁","凉亭","假山"]},
-	{"name":"植物", "items":["阔叶树","花树","松","垂柳","竹","灌木","花坛"]},
-	{"name":"陈设", "items":["石狮","铜鼎","幌旗"]},
-	{"name":"商铺", "items":["酒","茶","布","药","客栈","书"]},
-]
+# ---------- 第一人称与交互 ----------
+# 步行街南段入口内侧（x=0 石板廊道，z=158 位于 175m 街长内），面朝灯笼主街
+const PLAYER_SPAWN: Vector3 = Vector3(3.6, 1.0, 160.0)
+const PLAYER_LOOK: Vector3 = Vector3(-1.0, 2.4, 85.0)
+const INTERACT_RANGE: float = 3.8
+const SIT_EYE_CAM_Y: float = 0.21
+
+# ---------- 阴影与画质 ----------
+const SHADOW_MAX_DISTANCE: float = 105.0

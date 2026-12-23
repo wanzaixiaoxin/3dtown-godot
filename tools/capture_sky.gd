@@ -5,6 +5,7 @@ const VIEW: Vector3 = Vector3(0.0, 6.2, -88.0)
 const TARGET: Vector3 = Vector3(0.0, 10.0, -52.0)
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	DirAccess.make_dir_recursive_absolute("res://proof")
 	var main: Node = load("res://main/main.tscn").instantiate()
 	add_child(main)

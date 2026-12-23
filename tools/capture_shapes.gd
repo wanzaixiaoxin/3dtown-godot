@@ -7,6 +7,7 @@ const SHOW_ROAD: float = 100.0
 const SHOW_P: float = -40.0
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	DirAccess.make_dir_recursive_absolute("res://proof")
 	var main: Node = load("res://main/main.tscn").instantiate()
 	add_child(main)

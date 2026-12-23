@@ -3,6 +3,7 @@
 extends Node
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	var main: Node = load("res://main/main.tscn").instantiate()
 	add_child(main)
 	GameState.set_time("noon")

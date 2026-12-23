@@ -3,6 +3,8 @@
 # 引擎: Godot 4.7.2-stable
 extends Node
 
+const _MODEL_BAKER = preload("res://common/model_baker.gd")
+
 const TEX_DIR: String = "res://assets/textures/"
 const HDRI_DIR: String = "res://assets/hdri/"
 const MODEL_DIR: String = "res://assets/models/"
@@ -151,6 +153,11 @@ func pbr_material(set_name: String, tint: Color = Color.WHITE, roughness: float 
 	_mat_cache[key] = mat
 	return mat
 
+
+func optimize_model_surfaces(node: Node, cache_key: String = "") -> void:
+	_MODEL_BAKER.optimize(node, cache_key)
+
+
 func hdri(preset: String) -> Texture2D:
 	if not HDRI_SETS.has(preset):
 		return null
@@ -257,9 +264,36 @@ func instance_model(file: String, parent: Node, pos: Vector3, yaw: float = 0.0,
 	sanitize_materials(node)
 	if pbr_set != "":
 		enhance_model(node, pbr_set)
-	parent.add_child(node)
+	optimize_model_surfaces(node, file + "|" + pbr_set)
+	if parent != null:
+		parent.add_child(node)
 	_instance_count += 1
 	return node
+
+
+var _baked_mesh_cache: Dictionary = {}
+
+# 返回按模型与材质增强预烘焙后的共享 ArrayMesh（1~2 个合并 surface），供 MultiMesh 复用。
+func get_baked_mesh(file: String, pbr_set: String = "") -> ArrayMesh:
+	var key: String = file + "|" + pbr_set
+	if _baked_mesh_cache.has(key):
+		return _baked_mesh_cache[key] as ArrayMesh
+	var tmp: Node3D = instance_model(file, null, Vector3.ZERO, 0.0, -1.0, pbr_set)
+	if tmp == null:
+		return null
+	var found: Mesh = null
+	for c in tmp.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+			found = (c as MeshInstance3D).mesh
+			break
+	if found == null:
+		for n in tmp.find_children("*", "MeshInstance3D", true, false):
+			if (n as MeshInstance3D).mesh != null:
+				found = (n as MeshInstance3D).mesh
+				break
+	_baked_mesh_cache[key] = found
+	tmp.free()
+	return found as ArrayMesh
 
 # 修正无贴图材质的透明状态：alpha=0 + ALPHA_SCISSOR 会让模型整体消失
 func sanitize_materials(node: Node) -> void:

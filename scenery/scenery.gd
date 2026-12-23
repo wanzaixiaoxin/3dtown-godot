@@ -85,6 +85,7 @@ func _build_real_props() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = Config.CITY_SEED + 313
 	var placed: int = 0
+	var by_file: Dictionary = {}
 	for i in range(REAL_PROPS.size()):
 		var item: Array = REAL_PROPS[i]
 		var file: String = str(item[0])
@@ -113,14 +114,33 @@ func _build_real_props() -> void:
 			wanted = Vector2(spot.x, spot.z)
 		var mc: Vector3 = mb.position + mb.size * 0.5
 		var pos: Vector3 = Vector3(wanted.x, Config.GROUND_Y, wanted.y) - (Basis(Vector3.UP, yaw) * Vector3(mc.x, 0.0, mc.z)) * s
-		var node: Node3D = Assets.instance_model(file, real_props,
-			pos, yaw, h, "wood")
-		if node == null:
+		if Assets.get_baked_mesh(file, "wood") == null:
 			continue
-		node.name = "RealProp_%d_%s" % [placed, file.substr(0, file.length() - 4)]
+		var sm: float = h / maxf(Assets.native_height(file), 0.001)
+		var basis_m: Basis = Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(sm, sm, sm))
+		var origin_m: Vector3 = pos - Vector3(0.0, Assets.native_min_y(file) * sm, 0.0)
+		if not by_file.has(file):
+			by_file[file] = []
+		(by_file[file] as Array).append(Transform3D(basis_m, origin_m))
 		Placement.register("prop_%d" % placed, box)
 		placed += 1
-	print("SCENERY real_props=", placed)
+	for fkey in by_file.keys():
+		var fstr: String = str(fkey)
+		var bmesh: ArrayMesh = Assets.get_baked_mesh(str(fkey), "wood")
+		var txlist: Array = by_file[fkey]
+		if bmesh == null or txlist.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = bmesh
+		mm.instance_count = txlist.size()
+		for i in range(txlist.size()):
+			mm.set_instance_transform(i, txlist[i] as Transform3D)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "MM_" + fstr.get_file().get_basename()
+		mmi.multimesh = mm
+		real_props.add_child(mmi)
+	print("SCENERY real_props=", placed, " mm_groups=", by_file.size())
 	_on_time_changed(GameState.current_time)
 
 func _process(delta: float) -> void:
@@ -333,24 +353,28 @@ func _build_foliage(rng: RandomNumberGenerator) -> void:
 			Basis().scaled(Vector3(1.4, 2.3, 1.2)), Vector3(center.x, 1.5, center.y)))
 		cols.append(Color(0.30, 0.28, 0.25, 1.0))
 
-	# 池塘边灌木 / 花坛：彩色小球
+	# 池塘边灌木与花丛：绿色灌木本体 + 顶部小花簇（避免整颗彩球塑料感；不额外消耗 rng 保持后续点位不变）
+	var flower_txs: Array[Transform3D] = []
+	var flower_cols: Array[Color] = []
 	for i in range(36):
 		var a: float = rng.randf() * TAU
 		var r: float = Config.POND_R + rng.randf_range(1.0, 4.0)
 		var s: float = rng.randf_range(0.3, 0.6)
+		var base_pos := Vector3(Config.POND_X + cos(a) * r, s * 0.55, Config.POND_Z + sin(a) * r)
 		txs.append(Transform3D(
-			Basis().scaled(Vector3(s, s * 0.8, s)),
-			Vector3(Config.POND_X + cos(a) * r, s * 0.8, Config.POND_Z + sin(a) * r)))
-		cols.append(FLOWER_COLORS[i % FLOWER_COLORS.size()])
+			Basis().scaled(Vector3(s * 1.25, s * 0.85, s * 1.25)), base_pos))
+		cols.append(Color(0.22, 0.42, 0.23, 1.0).lightened(float(i % 3) * 0.04))
+		_add_blossom_cluster(base_pos, s, i, flower_txs, flower_cols)
 
-	# 亭周花坛
+	# 亭周花丛
 	for i in range(18):
 		var a: float = TAU * float(i) / 18.0
 		var s: float = rng.randf_range(0.28, 0.5)
+		var base_pos2 := Vector3(Config.PAVILION_X + cos(a) * 4.6, s * 0.55, Config.PAVILION_Z + sin(a) * 4.6)
 		txs.append(Transform3D(
-			Basis().scaled(Vector3(s, s, s)),
-			Vector3(Config.PAVILION_X + cos(a) * 4.6, s, Config.PAVILION_Z + sin(a) * 4.6)))
-		cols.append(FLOWER_COLORS[(i + 2) % FLOWER_COLORS.size()])
+			Basis().scaled(Vector3(s * 1.2, s * 0.85, s * 1.2)), base_pos2))
+		cols.append(Color(0.24, 0.44, 0.24, 1.0).lightened(float(i % 3) * 0.04))
+		_add_blossom_cluster(base_pos2, s, i + 40, flower_txs, flower_cols)
 
 	# 荷花朵
 	for _i in range(6):
@@ -368,6 +392,12 @@ func _build_foliage(rng: RandomNumberGenerator) -> void:
 	cols.append(Color(0.85, 0.72, 0.40, 1.0))
 
 	_apply_mm(foliage, _sphere_mesh(8, 5), _mat(0.92, 0.02), txs, cols)
+	foliage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flower_node := MultiMeshInstance3D.new()
+	flower_node.name = "FlowerTops"
+	flower_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flower_node)
+	_apply_mm(flower_node, _sphere_mesh(8, 4), _mat(0.88, 0.0), flower_txs, flower_cols)
 
 # ---------------------------------------------------------------------------
 # 真实质感树木：树皮树干 + 3 分枝 + alpha 叶片交叉卡片（web 版 scenery.js 口径）
@@ -534,19 +564,55 @@ func _leaf_group(k: int) -> int:
 # ---------------------------------------------------------------------------
 # 乌篷船：小盒体组合，_process 中更新 instance transform 做轻微浮动
 # ---------------------------------------------------------------------------
+func _add_blossom_cluster(center: Vector3, s: float, seed_i: int, txs: Array[Transform3D], cols: Array[Color]) -> void:
+	var soft_petals: Array[Color] = [
+		Color(0.86, 0.36, 0.38, 1.0), Color(0.90, 0.76, 0.36, 1.0), Color(0.94, 0.92, 0.86, 1.0),
+		Color(0.78, 0.50, 0.72, 1.0), Color(0.92, 0.56, 0.40, 1.0),
+	]
+	for k in range(4):
+		var ang: float = float(seed_i * 7 + k * 3) * 1.1
+		var off_r: float = (0.28 if k > 0 else 0.0) * s
+		var top: Vector3 = center + Vector3(cos(ang) * off_r, s * 0.55 + (0.06 * s if k == 0 else 0.0), sin(ang) * off_r)
+		var bs: float = maxf(s * (0.28 if k == 0 else 0.23), 0.08)
+		txs.append(Transform3D(Basis().scaled(Vector3(bs, bs * 0.7, bs)), top))
+		cols.append(soft_petals[(seed_i + k) % soft_petals.size()])
+
+
+# 乌篷船网格：木质船底、两侧船舷、首尾挡板、弧形乌篷与小木桨（顶点色绘制，MultiMesh 实例色设白）
+func _build_boat_mesh() -> ArrayMesh:
+	var g := Geo.new()
+	g.color = Color(0.42, 0.28, 0.16, 1.0)
+	g.box(Vector3(0.0, 0.06, 0.0), Vector3(0.95, 0.12, 2.5))
+	# 两侧船舷微外倾
+	g.box_xform(Transform3D(Basis(Vector3.FORWARD, 0.16), Vector3(-0.46, 0.26, 0.0)), Vector3(0.07, 0.36, 2.45))
+	g.box_xform(Transform3D(Basis(Vector3.FORWARD, -0.16), Vector3(0.46, 0.26, 0.0)), Vector3(0.07, 0.36, 2.45))
+	g.color = Color(0.48, 0.33, 0.20, 1.0)
+	g.box(Vector3(0.0, 0.20, 1.28), Vector3(0.72, 0.32, 0.16))
+	g.box(Vector3(0.0, 0.20, -1.28), Vector3(0.72, 0.32, 0.16))
+	g.color = Color(0.20, 0.18, 0.15, 1.0)
+	# 乌篷三段弧面顶
+	g.box_xform(Transform3D(Basis(Vector3.RIGHT, -0.18), Vector3(0.0, 0.72, -0.42)), Vector3(1.0, 0.05, 0.45))
+	g.box(Vector3(0.0, 0.79, 0.0), Vector3(1.04, 0.05, 0.5))
+	g.box_xform(Transform3D(Basis(Vector3.RIGHT, 0.18), Vector3(0.0, 0.72, 0.42)), Vector3(1.0, 0.05, 0.45))
+	g.color = Color(0.36, 0.25, 0.15, 1.0)
+	for sx in [-0.45, 0.45]:
+		for sz in [-0.48, 0.48]:
+			g.box(Vector3(float(sx), 0.55, float(sz)), Vector3(0.045, 0.42, 0.045))
+	# 小木桨斜靠船尾
+	g.rod(Vector3(0.58, 0.52, -0.9), Vector3(0.3, 0.5, 0.8).normalized(), 0.025, 1.5, 6)
+	return g.commit()
+
+
 func _build_boats() -> void:
 	var txs: Array[Transform3D] = []
 	var cols: Array[Color] = []
 	for i in range(2):
 		var bx: float = -19.0 if i == 0 else -11.5
 		var bz: float = 18.0 if i == 0 else 13.5
-		_add_box(txs, cols, Vector3(1.0, 0.36, 2.6), Vector3(bx, 0.44, bz),
-			Color(0.29, 0.21, 0.14, 1.0))
-		_add_box(txs, cols, Vector3(0.82, 0.5, 1.2), Vector3(bx, 0.87, bz - 0.15),
-			Color(0.17, 0.16, 0.15, 1.0))
-		_add_box(txs, cols, Vector3(0.07, 0.07, 1.6), Vector3(bx + 0.82, 0.72, bz + 0.5),
-			Color(0.42, 0.29, 0.19, 1.0))
-	_apply_mm(boats, _box_mesh(), _mat(0.86, 0.02, "wood", 2.0), txs, cols)
+		var yaw: float = 0.28 if i == 0 else -0.34
+		txs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(bx, 0.34, bz)))
+		cols.append(Color.WHITE)
+	_apply_mm(boats, _build_boat_mesh(), _mat(0.86, 0.02), txs, cols)
 	_boat_base = txs.duplicate()
 
 # 夜间水面微光

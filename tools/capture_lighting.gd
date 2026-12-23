@@ -7,6 +7,7 @@ const ROW_VIEW: Vector3 = Vector3(2.5, 2.2, -70.0)
 const ROW_TARGET: Vector3 = Vector3(-8.5, 2.6, -52.0)
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	DirAccess.make_dir_recursive_absolute("res://proof")
 	var main: Node = load("res://main/main.tscn").instantiate()
 	add_child(main)

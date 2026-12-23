@@ -18,8 +18,15 @@
     "shaders",
     "tools"
   ],
-  "recommendedDirs": ["common", "shaders", "tools", "proof"],
-  "requiredFiles": ["project.godot"],
+  "recommendedDirs": [
+    "common",
+    "shaders",
+    "tools",
+    "proof"
+  ],
+  "requiredFiles": [
+    "project.godot"
+  ],
   "requireImportMeta": true,
   "scanAbsolutePaths": true,
   "scanDanglingRefs": true,
@@ -28,7 +35,7 @@
     "res://proof/*.png"
   ],
   "requireFrozenDesign": false,
-  "traceMarker": "@trace",
+  "traceMarker": "# ref:",
   "checkLogPath": "",
   "ignore": [
     {
@@ -40,11 +47,6 @@
       "check": "importPairing",
       "path": "proof/*.png",
       "reason": "proof/ 截图由 get_viewport().get_texture().get_image().save_png() 直接在运行时写出，从不经过编辑器导入流程，故无 .import 元数据；该目录已被 .gitignore 排除、不参与打包运行"
-    },
-    {
-      "check": "gdscript",
-      "path": "scenery/pond_fish.gd",
-      "reason": "该脚本 shader 使用 GDScript 合法三引号多行字符串（228-267 行完整闭合），静态检查器不支持三引号而误判为未闭合；Godot 4.7.2 实际解析与运行均零错误"
     }
   ]
 }

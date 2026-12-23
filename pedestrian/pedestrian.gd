@@ -676,11 +676,15 @@ func _build_decor() -> void:
 		if sg != null and not sg.is_empty():
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sg.arrays())
 			mesh.surface_set_material(mesh.get_surface_count() - 1, _sign_mats[st] as Material)
+	# 8 组幌旗共用同一张 shop_flag.png 与相同材质参数，合成 1 个 surface 减少 7 次 DC
+	var flag_merged := Geo.new()
 	for t in range(Config.SHOP_TYPES.size()):
 		var fg: Geo = _decor_flags.get(t) as Geo
 		if fg != null and not fg.is_empty():
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, fg.arrays())
-			mesh.surface_set_material(mesh.get_surface_count() - 1, _flag_mats[t] as Material)
+			flag_merged.append_geo(fg)
+	if not flag_merged.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, flag_merged.arrays())
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _flag_mats[0] as Material)
 	# 竖招牌 / 促销横幅 / 对联各自一张贴图：每个业态一个 surface 以便独立取材质，
 	# 但几何是同一批（按业态分桶只为对齐 _flag_mats 的索引）。
 	if _decor_vsigns != null and not _decor_vsigns.is_empty():
@@ -740,6 +744,7 @@ func _build_real_shops() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = Config.CITY_SEED + 777
 	var placed: int = 0
+	var by_file: Dictionary = {}
 	for site in _real_shop_sites:
 		var side: float = float(site["side"])
 		var z: float = float(site["z"])
@@ -754,12 +759,32 @@ func _build_real_shops() -> void:
 		var h: float = mb.size.y * s
 		var mc: Vector3 = mb.position + mb.size * 0.5
 		var pos: Vector3 = Vector3(x, Config.GROUND_Y, z) - (Basis(Vector3.UP, yaw) * Vector3(mc.x, 0.0, mc.z)) * s
-		var node: Node3D = Assets.instance_model(file, real_shops, pos, yaw, h, "wood")
-		if node == null:
+		if Assets.get_baked_mesh(file, "wood") == null:
 			continue
-		node.name = "RealShop_%d" % placed
+		var sm: float = h / maxf(Assets.native_height(file), 0.001)
+		var basis_m: Basis = Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(sm, sm, sm))
+		var origin_m: Vector3 = pos - Vector3(0.0, Assets.native_min_y(file) * sm, 0.0)
+		if not by_file.has(file):
+			by_file[file] = []
+		(by_file[file] as Array).append(Transform3D(basis_m, origin_m))
 		placed += 1
-	print("PEDESTRIAN real_shops=", placed)
+	for fkey in by_file.keys():
+		var fstr: String = str(fkey)
+		var bmesh: ArrayMesh = Assets.get_baked_mesh(str(fkey), "wood")
+		var txlist: Array = by_file[fkey]
+		if bmesh == null or txlist.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = bmesh
+		mm.instance_count = txlist.size()
+		for i in range(txlist.size()):
+			mm.set_instance_transform(i, txlist[i] as Transform3D)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "MM_" + fstr.get_file().get_basename()
+		mmi.multimesh = mm
+		real_shops.add_child(mmi)
+	print("PEDESTRIAN real_shops=", placed, " mm_groups=", by_file.size())
 
 
 # ---------------------------------------------------------------------------

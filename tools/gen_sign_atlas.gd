@@ -53,6 +53,7 @@ const STYLES: Array = [
 
 
 func _ready() -> void:
+	GameState.persist_enabled = false
 	DirAccess.make_dir_recursive_absolute("res://assets/textures")
 	# 每种样式一张招牌图集（8 业态各一行）
 	for st in range(Config.SIGN_STYLE_COUNT):

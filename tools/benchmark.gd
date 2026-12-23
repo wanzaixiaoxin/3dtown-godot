@@ -13,12 +13,23 @@ var snapshot_label: String = "full"
 var _main_instance: Node = null
 
 func _ready() -> void:
+	GameState.persist_enabled = false
+	GameState.adaptive = false
+	var preset: String = "night"
+	var custom_scale: bool = false
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	for arg in args:
 		if arg == "--no-vsync":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			Engine.max_fps = 0
 		elif arg.begins_with("--scale="):
+			custom_scale = true
 			Config.apply_pixel_scale(float(arg.substr(8)))
+		elif arg.begins_with("--time="):
+			preset = arg.substr(7)
+	GameState.set_time(preset)
+	if not custom_scale:
+		Config.apply_pixel_scale(Config.PIXEL_SCALE_DEFAULT)
 	var main_scene: PackedScene = load("res://main/main.tscn") as PackedScene
 	if main_scene == null:
 		push_error("benchmark: main.tscn failed to load")
