@@ -37,6 +37,7 @@ var volume: float = 0.75
 var help_open: bool = false
 var dialog_active: bool = false
 var inspector_open: bool = false
+var society_modal_open: bool = false
 var sitting: bool = false
 var visited: Array[String] = []
 # 自检/截图/基准工具置 false，避免测试切时辰覆盖玩家真实存档

@@ -97,7 +97,7 @@ func teleport_to(target_pos: Vector3, look_target: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _enabled or GameState.inspector_open:
+	if not _enabled or GameState.inspector_open or GameState.society_modal_open:
 		return
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
@@ -129,7 +129,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not _enabled or GameState.inspector_open:
+	if not _enabled or GameState.inspector_open or GameState.society_modal_open:
 		return
 	if _sitting:
 		velocity = Vector3.ZERO

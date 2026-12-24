@@ -21,6 +21,7 @@ const PET_LINES: Array[String] = [
 
 var _player: CharacterBody3D
 var _cam: Camera3D
+var _society_bridge: Node = null
 var _street: Node
 var _npcs: Node
 var _fish: Node
@@ -49,6 +50,7 @@ func _ready() -> void:
 	var b: Variant = _street.get("benches")
 	if b is Array:
 		_benches = b
+	_society_bridge = main.get_node_or_null("SocietyBridge")
 	audio = load("res://interaction/ambient_audio.gd").new()
 	audio.name = "AmbientAudio"
 	add_child(audio)
@@ -60,7 +62,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameState.inspector_open:
+	if GameState.inspector_open or GameState.society_modal_open:
 		return
 	if not (event is InputEventKey):
 		return
@@ -149,6 +151,18 @@ func find_best_interaction() -> Dictionary:
 					best_score = sc3
 					best = {"kind": "pet", "node": n3, "dist": da}
 
+	# 具名街坊深聊候选（桥接器已保证避开所有长椅与店铺顾客点，互不抢交互）
+	if _society_bridge == null:
+		_society_bridge = get_parent().get_node_or_null("SocietyBridge")
+	if _society_bridge != null and _society_bridge.has_method("nearest_actor_interaction"):
+		var ns: Dictionary = _society_bridge.call("nearest_actor_interaction", pos, 2.6) as Dictionary
+		if not ns.is_empty():
+			var ds_n: float = float(ns.get("dist", 1.0))
+			var sc_n: float = 85.0 - ds_n * 5.0
+			if sc_n > best_score:
+				best_score = sc_n
+				best = {"kind": "society_actor", "actor_id": str(ns.get("actor_id", "")), "dist": ds_n}
+
 	if best_score < 0.0:
 		for lm in Config.MAP_LANDMARKS:
 			var lp: Vector2 = lm["pos"]
@@ -160,6 +174,9 @@ func find_best_interaction() -> Dictionary:
 
 
 func _scan_best() -> void:
+	if GameState.society_modal_open:
+		GameState.set_interact_prompt("")
+		return
 	if GameState.sitting:
 		GameState.set_interact_prompt("按 E 起身继续逛（或按方向键站起）")
 		return
@@ -183,11 +200,16 @@ func _scan_best() -> void:
 			GameState.set_interact_prompt("按 E 轻轻摸摸小动物")
 		"landmark":
 			GameState.set_interact_prompt("按 E 查看「%s」导览" % str((_best["data"] as Dictionary)["name"]))
+		"society_actor":
+			var sn: String = str((Society.actors.get(str(_best["actor_id"]), {}) as Dictionary).get("name", "街坊"))
+			GameState.set_interact_prompt("按 E 与「%s」深聊（倾听/隐情/承诺）" % sn)
 		_:
 			GameState.set_interact_prompt("")
 
 
 func try_interact() -> bool:
+	if GameState.society_modal_open:
+		return false
 	if GameState.view_mode != GameState.ViewMode.FP:
 		return false
 	if GameState.sitting:
@@ -209,6 +231,9 @@ func try_interact() -> bool:
 			return interact_pet()
 		"landmark":
 			return interact_landmark()
+		"society_actor":
+			Society.talk_requested.emit(str(_best["actor_id"]))
+			return true
 	return false
 
 

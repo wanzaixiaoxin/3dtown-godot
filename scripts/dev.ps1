@@ -181,6 +181,7 @@ switch ($Action) {
         Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "--import")
         Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "--script", "res://tools/check_freeze.gd") -MustContain "coverage: 100%"
         Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "res://tools/self_test.tscn") -MustContain "failed=0"
+        Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "res://tools/society_test.tscn") -MustContain "failed=0"
         Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "res://tools/audit.tscn") -MustContain "AUDIT_NPC_MOTION"
         Invoke-GodotHeadless -ArgsList @("--headless", "--path", $ProjectRoot, "--quit-after", "30")
         Write-Host "ALL CHECKS PASSED"

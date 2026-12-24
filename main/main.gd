@@ -13,6 +13,13 @@ var _adaptive_accum: float = 0.0
 
 
 func _ready() -> void:
+	# 挂载四层人物/治理与社会沉浸主干 3D 桥接（观察室打开时桥接自动隐藏不干扰舞台）
+	if get_node_or_null("SocietyBridge") == null and ResourceLoader.exists("res://society/bridge/society_bridge.gd"):
+		var sb_scr: Script = load("res://society/bridge/society_bridge.gd") as Script
+		var sb: Node3D = sb_scr.new() as Node3D
+		sb.name = "SocietyBridge"
+		add_child(sb)
+
 	# 打包版直达观察室：Town.exe -- --inspector（release 模板禁场景路径覆盖，但允许 -- 后的用户参数）
 	if OS.get_cmdline_user_args().has("--inspector"):
 		GameState.set_inspector_open.call_deferred(true)

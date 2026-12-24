@@ -22,6 +22,7 @@ Config="*res://autoload/config.gd"
 Assets="*res://autoload/assets.gd"
 Placement="*res://autoload/placement.gd"
 GameState="*res://autoload/game_state.gd"
+Society="*res://society/society_hub.gd"
 Perf="*res://autoload/perf.gd"
 
 [display]

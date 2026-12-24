@@ -1,0 +1,113 @@
+# ref: GF6, GF10 | 情景插件：六号楼加装电梯（内置 8 户面积权重业主角色模板、民法典表决规则与政策动作）
+# 多 Agent 新增情景：在 society/scenarios/ 放独立脚本实现 scenario_spec() 即可被自动发现并注入世界。
+extends RefCounted
+
+
+func scenario_spec() -> Dictionary:
+	return {
+		"id": "elevator_6",
+		"title": "六号楼的电梯",
+		"subtitle": "民法典双2/3参与·双3/4同意，一部电梯十二颗心（8 户代表业主面积权重演示）",
+		"summary": "老旧六号楼没有电梯，5 楼的张奶奶半年没下楼晒太阳了。一楼担心采光和房价，顶楼想装却怕查出自家铁棚。补贴申报窗口有限，是依法协商、真金白银补偿，还是行政强推？",
+		"handler": "elevator_handler",
+		"actor_ids": ["eg_zhang", "eg_li", "eg_zhao", "eg_zhou", "eg_chen", "eg_wang", "eg_liu", "eg_sun"],
+		"anchor_tag": "six_building",
+		"meeting_title": "六号楼加装电梯板凳议事会",
+		"meeting_rounds": 3,
+		"vote_rule": {"mode": "civil_code", "part_req": 0.6666667, "yes_req": 0.75},
+		"initial_state": {"stage": "proposal", "progress": 0.0, "eff_days": 6.0, "meeting_day": -1},
+		"initial_world": {ELEV_WORLD_KEY: {"type": "elevator", "stage": "none", "progress": 0.0}},
+		"actor_templates": [
+			{
+				"id": "eg_zhang", "name": "张奶奶", "role_title": "六号楼5楼 · 独居老人", "circle": "六号楼业主",
+				"floor": 5, "area_share": 1.05, "age": 78,
+				"traits": {"dignity": 0.42, "rule_loyalty": 0.50, "profit_focus": 0.15, "warmth": 0.90},
+				"bottom_line": "不想给任何人添麻烦", "stress": 34.0, "pressure_threshold": 76.0,
+				"stance": 45.0, "public_concern": "就盼着能下楼晒晒太阳", "affinity": 16.0, "trust": 35.0,
+				"desire": {"text": "腿脚不便半年没下楼了，想再去院里梧桐树下坐坐", "tag": "sun"},
+				"secrets": [{"id": "eg_secret_lonely", "text": "儿子定居国外两年没回来，她身体不好却从不敢跟儿子说怕耽误孩子", "hint": "提到儿女时眼神会躲闪"}],
+			},
+			{
+				"id": "eg_li", "name": "李叔", "role_title": "六号楼1楼住户", "circle": "六号楼业主",
+				"floor": 1, "area_share": 1.00, "age": 56,
+				"traits": {"dignity": 0.88, "rule_loyalty": 0.40, "profit_focus": 0.80, "warmth": 0.30},
+				"bottom_line": "绝不能当众被人戳脊梁骨", "stress": 28.0, "pressure_threshold": 78.0,
+				"stance": -62.0, "public_concern": "电梯挡采光、噪音大，一楼房价还得跌", "affinity": -8.0, "trust": 18.0,
+				"desire": {"text": "想在旧改里保住自家利益，最好还能给儿子腾出婚房钱", "tag": "profit"},
+				"secrets": [{"id": "eg_secret_house", "text": "想趁张奶奶住不下去搬走，低价盘下她5楼那套房给儿子当婚房，所以坚决阻挠加梯", "hint": "一提到房价和楼上住户，他眼神闪烁"}], "relations": {"eg_zhang": {"affinity": -25.0, "closeness": 0.2}},
+			},
+			{
+				"id": "eg_zhao", "name": "赵姨", "role_title": "六号楼1楼住户", "circle": "六号楼业主",
+				"floor": 1, "area_share": 1.00, "age": 63,
+				"traits": {"dignity": 0.45, "rule_loyalty": 0.78, "profit_focus": 0.40, "warmth": 0.55},
+				"bottom_line": "不接受拍胸脯的空口白话", "stress": 24.0,
+				"stance": -28.0, "public_concern": "睡眠浅，怕电梯运行的嗡嗡声吵得整夜睡不着", "affinity": 8.0, "trust": 28.0,
+				"desire": {"text": "就想晚上睡个安稳觉", "tag": "quiet"},
+				"secrets": [],
+			},
+			{
+				"id": "eg_zhou", "name": "小周", "role_title": "六号楼6楼住户", "circle": "六号楼业主",
+				"floor": 6, "area_share": 1.10, "age": 32,
+				"traits": {"dignity": 0.55, "rule_loyalty": 0.35, "profit_focus": 0.50, "warmth": 0.60},
+				"bottom_line": "铁棚违建的事别公开抖出去", "stress": 46.0, "pressure_threshold": 78.0,
+				"stance": 35.0, "public_concern": "支持装电梯，但担心施工与审查扯皮", "affinity": 14.0, "trust": 30.0,
+				"desire": {"text": "每天爬六楼膝盖疼，做梦都想装上电梯，可自家顶楼铁棚经不起查", "tag": "lift"},
+				"secrets": [{"id": "eg_secret_shed", "text": "顶楼露台搭了 4㎡ 的铁皮储物棚没有申报，一旦严格报建审查就会被要求先拆除", "hint": "聊到‘报建审批、测量’时明显紧张"}], "custom_tags": {"shed_known_hint": true},
+			},
+			{
+				"id": "eg_chen", "name": "小陈", "role_title": "六号楼2楼住户", "circle": "六号楼业主",
+				"floor": 2, "area_share": 1.00, "age": 30,
+				"traits": {"dignity": 0.35, "rule_loyalty": 0.50, "profit_focus": 0.62, "warmth": 0.65},
+				"bottom_line": "不想多摊冤枉钱", "stress": 16.0,
+				"stance": 0.0, "public_concern": "二楼可装可不装，看大家怎么摊钱、会不会惹麻烦", "affinity": 10.0, "trust": 26.0,
+				"desire": {"text": "小家庭刚攒点钱，想省着花", "tag": "save"},
+				"secrets": [],
+			},
+			{
+				"id": "eg_wang", "name": "王医生", "role_title": "六号楼4楼住户 · 社区医生", "circle": "六号楼业主",
+				"floor": 4, "area_share": 1.10, "age": 46,
+				"traits": {"dignity": 0.55, "rule_loyalty": 0.85, "profit_focus": 0.30, "warmth": 0.50},
+				"bottom_line": "不信没有数据的承诺", "stress": 20.0,
+				"stance": 18.0, "public_concern": "方案要有科学依据，采光噪音得有第三方报告", "affinity": 12.0, "trust": 32.0,
+				"desire": {"text": "认同加梯对老人健康好，但必须专业规范", "tag": "science"},
+				"secrets": [],
+			},
+			{
+				"id": "eg_liu", "name": "刘老师", "role_title": "六号楼3楼 · 退休校长（意见领袖）", "circle": "六号楼业主",
+				"floor": 3, "area_share": 1.00, "age": 68,
+				"traits": {"dignity": 0.65, "rule_loyalty": 0.80, "profit_focus": 0.20, "warmth": 0.85},
+				"bottom_line": "最看重公道和做人诚信", "stress": 18.0,
+				"stance": 10.0, "public_concern": "加梯是好事，但不能只顾高楼层忘了低楼层的难处", "affinity": 15.0, "trust": 35.0,
+				"desire": {"text": "想做个公道人，让楼上楼下邻里都能和睦相处", "tag": "fair"},
+				"secrets": [],
+			},
+			{
+				"id": "eg_sun", "name": "孙姐", "role_title": "六号楼4楼住户", "circle": "六号楼业主",
+				"floor": 4, "area_share": 1.10, "age": 41,
+				"traits": {"dignity": 0.45, "rule_loyalty": 0.55, "profit_focus": 0.88, "warmth": 0.35},
+				"bottom_line": "自己的钱必须算得明明白白", "stress": 22.0,
+				"stance": -12.0, "public_concern": "后期维保费和电费分摊是个无底洞吗？", "affinity": 4.0, "trust": 22.0,
+				"desire": {"text": "每一分钱都要花在明处", "tag": "money"},
+				"secrets": [],
+			},
+		],
+		"actions": [
+			{"id": "eg_subsidy_apply", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "编制区级补贴申报包（3000元）",
+				"desc": "预算 -3000：争取区级 25 万补贴，降低户均摊派；缓解孙姐与小陈的费用顾虑", "cost": 3000.0, "political_cost": 0.0, "ap_cost": 1, "approach": "interest"},
+			{"id": "eg_acoustic_plan", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "委托第三方隔音采光评估（12000元）",
+				"desc": "预算 -12000：拿专业报告说服重数据的王医生；赵姨还需亲自试听", "cost": 12000.0, "political_cost": 0.0, "ap_cost": 1, "approach": "rule"},
+			{"id": "eg_share_tune", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "优化楼层费用分摊方案（4000元 协调成本）",
+				"desc": "预算 -4000：降低低层分摊比例，小陈、孙姐、李叔态度松动", "cost": 4000.0, "political_cost": 0.0, "ap_cost": 1, "approach": "interest"},
+			{"id": "eg_legal_notice", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "张贴表决与资金监管明白纸（800元）",
+				"desc": "预算 -800：按规矩办事给刘老师与王医生吃定心丸", "cost": 800.0, "political_cost": 0.0, "ap_cost": 1, "approach": "rule"},
+			{"id": "eg_start_construction", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "正式开工搭建脚手架与井道（需表决已通过）",
+				"desc": "表决通过后正式动工；若顶楼违建未处理，施工中可能遭遇停工核查", "cost": 0.0, "political_cost": 1.0, "ap_cost": 1, "approach": "pragmatic", "cond": {"kind": "all", "items": [{"kind": "flag", "key": "eg_stage_approved", "value": true}]}, "cond_fail_text": "需要先召集板凳议事会并依法表决通过后才能正式开工。"},
+			{"id": "eg_hard_push", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "【高风险】未表决先行政强推开工",
+				"desc": "绕过法定表决直接派挖掘机进场：极易触发阻工与上级叫停（真实不可逆挫折分支）", "cost": 0.0, "political_cost": 4.0, "ap_cost": 1, "approach": "pressure"},
+			{"id": "eg_restart_legal", "scenario_id": "elevator_6", "handler": "elevator_handler", "label": "回填停工基坑并整改重启（20000元）",
+				"desc": "停工烂尾后的补救：回填清理现场、公开承诺依法表决，恢复重新谈判资格", "cost": 20000.0, "political_cost": 2.0, "ap_cost": 1, "approach": "rule", "cond": {"kind": "all", "items": [{"kind": "flag", "key": "eg_stage_stalled", "value": true}]}, "cond_fail_text": "只有项目处于停工状态时才需要回填整改重启。"},
+		],
+	}
+
+
+const ELEV_WORLD_KEY: String = "elevator_main"
