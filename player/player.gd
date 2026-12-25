@@ -17,6 +17,7 @@ var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _enabled: bool = false
 var _sitting: bool = false
+var input_locked: bool = false
 
 
 func _ready() -> void:
@@ -73,6 +74,17 @@ func sit_at(world_pos: Vector3, yaw: float) -> void:
 	GameState.set_sitting(true)
 
 
+func set_minigame_lock(locked: bool) -> void:
+	input_locked = locked
+	velocity = Vector3.ZERO
+
+
+func set_look_angles(yaw: float, pitch: float) -> void:
+	_yaw = yaw
+	_pitch = clampf(pitch, -1.45, 1.45)
+	camera.rotation = Vector3(_pitch, _yaw, 0.0)
+
+
 func stand_up(step_out: Vector3 = Vector3.ZERO) -> void:
 	global_position += step_out
 	velocity = Vector3.ZERO
@@ -97,6 +109,8 @@ func teleport_to(target_pos: Vector3, look_target: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if input_locked:
+		return
 	if not _enabled or GameState.inspector_open or GameState.society_modal_open:
 		return
 	if event is InputEventKey:
@@ -130,6 +144,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not _enabled or GameState.inspector_open or GameState.society_modal_open:
+		return
+	if input_locked:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		else:
+			velocity.y = maxf(velocity.y, 0.0)
+		move_and_slide()
 		return
 	if _sitting:
 		velocity = Vector3.ZERO

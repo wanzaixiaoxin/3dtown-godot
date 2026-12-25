@@ -799,6 +799,9 @@ func _on_settings_changed() -> void:
 
 func _process(delta: float) -> void:
 	_accum += delta
+	if GameState.shooting_active and _toast_panel != null and _toast_panel.visible:
+		_toast_left = 0.0
+		_toast_panel.visible = false
 	if _toast_left > 0.0:
 		_toast_left -= delta
 		if _toast_left <= 0.0:
@@ -810,7 +813,9 @@ func _process(delta: float) -> void:
 	if _crosshair != null:
 		_crosshair.visible = GameState.view_mode == GameState.ViewMode.FP \
 			and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED \
-			and not GameState.dialog_active and not GameState.help_open
+			and not GameState.dialog_active and not GameState.help_open \
+			and not GameState.shooting_active \
+			and not GameState.shooting_active
 	if _accum >= 0.4:
 		_accum = 0.0
 		_update_perf_label()

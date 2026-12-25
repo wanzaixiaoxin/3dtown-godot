@@ -13,6 +13,14 @@ var _adaptive_accum: float = 0.0
 
 
 func _ready() -> void:
+	# 街角篮球场与投篮小游戏（自带 Placement 占位与碰撞，挂于 NPC/Collision 首帧构建之后生效）
+	if get_node_or_null("BasketballCourt") == null:
+		var bb_scr: Script = load("res://basketball/basketball_court.gd") as Script
+		if bb_scr != null:
+			var bb: Node3D = bb_scr.new() as Node3D
+			bb.name = "BasketballCourt"
+			add_child(bb)
+
 	# 挂载四层人物/治理与社会沉浸主干 3D 桥接（观察室打开时桥接自动隐藏不干扰舞台）
 	if get_node_or_null("SocietyBridge") == null and ResourceLoader.exists("res://society/bridge/society_bridge.gd"):
 		var sb_scr: Script = load("res://society/bridge/society_bridge.gd") as Script

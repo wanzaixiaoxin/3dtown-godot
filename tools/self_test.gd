@@ -398,6 +398,47 @@ func _run_suite() -> void:
 				break
 	_check(animals_on_road == 0 and animals_on_street == 0, "Ground animals stay off asphalt roads and pedestrian street (road=%d street=%d)" % [animals_on_road, animals_on_street])
 
+	# 14. 街角篮球场与投篮小游戏：地标/占位、甜区弹道物理、打板、E 进出场与 25 球三分大赛满分规则
+	var court: Node = _main.get_node_or_null("BasketballCourt")
+	_check(court != null, "BasketballCourt node built on open lot")
+	if court != null:
+		_check(absf((court.call("get_rim_global") as Vector3).y - 3.05) < 0.01, "Basketball rim at standard 3.05m height")
+		var lm_bball_found: bool = false
+		for lm_it in Config.MAP_LANDMARKS:
+			if str(lm_it["id"]) == "basketball":
+				lm_bball_found = true
+		_check(lm_bball_found, "Basketball court registered as clickable map landmark")
+		var mc_perfect: Dictionary = court.call("debug_sim_shot", 2, 0.0, false) as Dictionary
+		_check(bool(mc_perfect["made"]) and bool(mc_perfect["swish"]), "Perfect release shot is clean swish 3-pointer")
+		var mc_miss: Dictionary = court.call("debug_sim_shot", 2, -0.2, false) as Dictionary
+		_check(not bool(mc_miss["made"]), "Severely early release misses (timing skill matters)")
+		var mc_bank: Dictionary = court.call("debug_sim_shot", 5, 0.0, true) as Dictionary
+		_check(bool(mc_bank["made"]) and bool(mc_bank["board"]), "Timed bank shot hits backboard then scores")
+
+		GameState.set_view(GameState.ViewMode.FP)
+		_player.teleport_to(Vector3(-26.0, 1.0, 84.0), Vector3(-30.0, 2.5, 73.5))
+		if GameState.dialog_active:
+			GameState.close_dialog()
+		for bi in range(3):
+			await get_tree().process_frame
+		var b_best: Dictionary = _interact.call("find_best_interaction") as Dictionary
+		_check(str(b_best.get("kind", "")) == "basketball", "Interaction near court offers basketball entry")
+		_check(bool(_interact.call("try_interact")) and GameState.shooting_active and bool(_player.get("input_locked")), "Pressing E enters shooting mode and locks walking")
+
+		court.call("set_mode", "contest")
+		var sim_steps: int = 0
+		while sim_steps < 20000 and not bool(court.get("finished")):
+			if str(court.get("_ball_state")) == "held" and not bool(court.get("charging")):
+				court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
+			court.call("_step_sim", 1.0 / 60.0)
+			sim_steps += 1
+		_check(bool(court.get("finished")) and int(court.get("score")) == 30 and int(court.get("makes")) == 25, "Full 25-ball 3PT contest gives authentic max 30 points (score=%d shots=%d)" % [int(court.get("score")), int(court.get("shots_taken"))])
+		_check(str((court.get("result_data") as Dictionary).get("grade", "")) == "S", "30-point perfect contest earns S rating")
+		court.call("exit_minigame")
+		_check(not GameState.shooting_active and not bool(_player.get("input_locked")) and not bool(court.get("active_minigame")), "Exiting shooting unlocks player movement cleanly")
+		_player.teleport_to(Config.PLAYER_SPAWN, Config.PLAYER_LOOK)
+		await get_tree().process_frame
+
 	# 恢复视角 TOP 避免鼠标捕获状态残留
 	GameState.set_view(GameState.ViewMode.TOP)
 	_check(GameState.view_mode == GameState.ViewMode.TOP, "Restored to TOP view after interaction tests")

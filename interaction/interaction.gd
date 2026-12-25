@@ -28,6 +28,7 @@ var _fish: Node
 var audio: Node
 var _shops: Array = []
 var _benches: Array = []
+var _bball: Node = null
 
 var _scan_timer: float = 0.0
 var _best: Dictionary = {}
@@ -62,7 +63,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameState.inspector_open or GameState.society_modal_open:
+	if GameState.inspector_open or GameState.society_modal_open or GameState.shooting_active:
 		return
 	if not (event is InputEventKey):
 		return
@@ -89,7 +90,7 @@ func _recapture_mouse() -> void:
 
 
 func _process(delta: float) -> void:
-	if GameState.inspector_open:
+	if GameState.inspector_open or GameState.shooting_active:
 		GameState.set_interact_prompt("")
 		return
 	if _feed_cooldown > 0.0:
@@ -163,6 +164,19 @@ func find_best_interaction() -> Dictionary:
 				best_score = sc_n
 				best = {"kind": "society_actor", "actor_id": str(ns.get("actor_id", "")), "dist": ds_n}
 
+	# 街角篮球场：距场地中心 16.5m 内优先提示上场（周边无长椅/店铺，不抢占既有交互）
+	if best_score < 85.0:
+		if _bball == null:
+			_bball = get_parent().get_node_or_null("BasketballCourt")
+		if _bball != null and _bball.has_method("get_court_center_global"):
+			var cc: Vector2 = _bball.call("get_court_center_global") as Vector2
+			var dc_b: float = p2.distance_to(cc)
+			if dc_b < 16.5:
+				var sc_b: float = 62.0 - dc_b * 1.5
+				if sc_b > best_score:
+					best_score = sc_b
+					best = {"kind": "basketball", "dist": dc_b}
+
 	# 街头普通市民偶遇深聊：仅在长椅/店铺/池塘/动物/具名街坊都不在候选范围时触发，绝不抢占既有交互
 	if best_score < 0.0 and _npcs != null and _npcs.has_method("get_nearest_ambient_citizen"):
 		var near_c: Dictionary = _npcs.get_nearest_ambient_citizen(pos, 2.1)
@@ -211,6 +225,8 @@ func _scan_best() -> void:
 			GameState.set_interact_prompt("按 E 与「%s」深聊（倾听/隐情/承诺）" % sn)
 		"ambient_citizen":
 			GameState.set_interact_prompt("按 E 与市民「%s」聊聊（小传与人生故事）" % str(_best.get("name", "")))
+		"basketball":
+			GameState.set_interact_prompt("按 E 上场打篮球（左键/空格蓄力投篮 · 1 自由练习 · 2 三分大赛）")
 		_:
 			GameState.set_interact_prompt("")
 
@@ -245,7 +261,20 @@ func try_interact() -> bool:
 		"ambient_citizen":
 			Society.ambient_talk_requested.emit(int(_best.get("index", 0)))
 			return true
+		"basketball":
+			return interact_basketball()
 	return false
+
+
+func interact_basketball() -> bool:
+	if _bball == null:
+		_bball = get_parent().get_node_or_null("BasketballCourt")
+	if _bball == null or not _bball.has_method("enter_minigame"):
+		return false
+	var ok: bool = bool(_bball.call("enter_minigame"))
+	if ok:
+		_recapture_mouse.call_deferred()
+	return ok
 
 
 func interact_pond() -> bool:

@@ -17,6 +17,7 @@ signal dialog_closed()
 signal dialog_chosen(id: String)
 signal sitting_changed(sitting: bool)
 signal inspector_toggled(open: bool)
+signal shooting_toggled(active: bool)
 
 enum ViewMode { TOP, FP, AIR }
 
@@ -39,6 +40,7 @@ var dialog_active: bool = false
 var inspector_open: bool = false
 var society_modal_open: bool = false
 var sitting: bool = false
+var shooting_active: bool = false
 var visited: Array[String] = []
 # 自检/截图/基准工具置 false，避免测试切时辰覆盖玩家真实存档
 var persist_enabled: bool = true
@@ -139,6 +141,13 @@ func set_sitting(value: bool) -> void:
 		return
 	sitting = value
 	sitting_changed.emit(sitting)
+
+
+func set_shooting_active(value: bool) -> void:
+	if shooting_active == value:
+		return
+	shooting_active = value
+	shooting_toggled.emit(shooting_active)
 
 
 func mark_visited(id: String) -> bool:
