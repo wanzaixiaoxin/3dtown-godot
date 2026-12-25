@@ -1,13 +1,14 @@
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "edit", "run", "inspect", "import", "check", "test", "audit", "benchmark", "capture", "pack", "export")]
+    [ValidateSet("help", "edit", "run", "inspect", "import", "check", "test", "audit", "benchmark", "capture", "pack", "export", "bio")]
     [string]$Action = "help",
 
     [string]$GodotPath = "",
     [string]$TimePreset = "night",
     [string]$GodotVersion = "4.8-stable",
     [switch]$InstallTemplates,
-    [string[]]$ExtraArgs = @()
+    [string[]]$ExtraArgs = @(),
+    [string]$BioArgs = ""
 )
 
 $ErrorActionPreference = "Continue"
@@ -28,6 +29,7 @@ function Show-Help {
     Write-Host "  audit       Run scene/traffic/NPC audit (headless)"
     Write-Host "  benchmark   Run benchmark.tscn with --no-vsync (use -TimePreset noon for daytime)"
     Write-Host "  capture     Render viewpoint screenshots into proof/"
+    Write-Host "  bio         LLM offline biography writer (use root bio.bat --status or --workers 6 for direct flags)"
     Write-Host "  pack        Export Windows data pack build/pc/Town.pck (no export templates needed)"
     Write-Host "  export      Export Windows release exe build/pc/Town.exe (needs export templates;"
     Write-Host "              pass -InstallTemplates to download and install them automatically)"
@@ -207,6 +209,14 @@ switch ($Action) {
         & $exe --path $ProjectRoot res://tools/capture.tscn
         exit $LASTEXITCODE
     }
+    "bio" {
+        $pyArgs = @((Join-Path $ProjectRoot "scriptsio_forge.py"))
+        if ($BioArgs -ne "") { $pyArgs += ($BioArgs -split "\s+") }
+        $pyArgs += $ExtraArgs
+        & python @pyArgs
+        exit $LASTEXITCODE
+    }
+
     "pack" {
         $outDir = Join-Path $ProjectRoot "build\pc"
         New-Item -ItemType Directory -Force -Path $outDir | Out-Null

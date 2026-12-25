@@ -1,0 +1,4606 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "key": "named:eg_zhang",
+      "group": "named",
+      "id": "eg_zhang",
+      "name": "张奶奶",
+      "age": 78,
+      "pronoun": "她",
+      "role_title": "六号楼5楼 · 独居老人",
+      "circle": "六号楼业主",
+      "floor": 5,
+      "desire": "腿脚不便半年没下楼了，想再去院里梧桐树下坐坐",
+      "secrets": [
+        {
+          "id": "eg_secret_lonely",
+          "text": "儿子定居国外两年没回来，她身体不好却从不敢跟儿子说怕耽误孩子",
+          "hint": "提到儿女时眼神会躲闪"
+        }
+      ],
+      "origin": "老城北门外的木工巷",
+      "upbringing": "年轻时跟着丈夫做嫁妆木箱，丈夫走得早，她一个人把儿子拉扯大。街坊谁家有红白事她都去帮忙缝补浆洗，几十年习惯了把家里最好的东西留给别人、把难处留给自己",
+      "turning_points": [
+        {
+          "age": 24,
+          "event": "丈夫意外病逝，她白天下厂糊纸盒晚上给人纳鞋底供儿子念书，落下腿疼的毛病",
+          "imprints": [
+            "caregiving",
+            "scarcity"
+          ]
+        },
+        {
+          "age": 71,
+          "event": "儿子被单位派去国外定居，临行她怕儿子为难硬说家里都好，此后腿脚不便也从不主动开口求人",
+          "imprints": [
+            "forgiveness",
+            "quiet_life"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "scarcity",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.38,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.12,
+        "warmth": 0.85
+      },
+      "base_behavior": {
+        "social_initiative": 0.46,
+        "wander_tendency": 0.18,
+        "work_ethic": 0.62,
+        "risk_tolerance": 0.28,
+        "frugality": 0.82,
+        "grudge_retention": 0.16,
+        "resilience": 0.55
+      },
+      "belief": "能自己扛的就不麻烦别人，欠了人的情分睡觉都不踏实",
+      "fear": "成为儿子的拖累，也怕这辈子再也摸不到院里的梧桐树叶",
+      "habits_text": "每天早起把窗台擦两遍，扶着门框站一会儿看楼下人来人往；水果总挑软的留给小辈",
+      "speech_style": "声音温软轻缓，句尾常带一句‘不怪你、你们忙’，提到儿女时会下意识地笑",
+      "tone_tag": "warm_elder",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_li",
+      "group": "named",
+      "id": "eg_li",
+      "name": "李叔",
+      "age": 56,
+      "pronoun": "他",
+      "role_title": "六号楼1楼住户",
+      "circle": "六号楼业主",
+      "floor": 1,
+      "desire": "想在旧改里保住自家利益，最好还能给儿子腾出婚房钱",
+      "secrets": [
+        {
+          "id": "eg_secret_house",
+          "text": "想趁张奶奶住不下去搬走，低价盘下她5楼那套房给儿子当婚房，所以坚决阻挠加梯",
+          "hint": "一提到房价和楼上住户，他眼神闪烁"
+        }
+      ],
+      "origin": "本城布市街个体户家庭",
+      "upbringing": "父亲早年摆过布摊，他十几岁就跟着在市场里讨价还价。看惯了熟人翻脸和行情起落，他认定这世上只有攥在手里的房子和存款不会骗人",
+      "turning_points": [
+        {
+          "age": 32,
+          "event": "跟人合伙做建材生意被结拜兄弟卷走了货款，打了三年官司也只拿回三成，从此对‘情义’二字极防备",
+          "imprints": [
+            "betrayal",
+            "scarcity"
+          ]
+        },
+        {
+          "age": 49,
+          "event": "儿子谈婚论嫁女方家坚持要一套婚房，他跑遍中介看房价一夜白头，盘算起身边能凑出的每一分钱",
+          "imprints": [
+            "caregiving",
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "betrayal",
+        "scarcity",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.82,
+        "rule_loyalty": 0.42,
+        "profit_focus": 0.8,
+        "warmth": 0.32
+      },
+      "base_behavior": {
+        "social_initiative": 0.38,
+        "wander_tendency": 0.35,
+        "work_ethic": 0.58,
+        "risk_tolerance": 0.3,
+        "frugality": 0.85,
+        "grudge_retention": 0.78,
+        "resilience": 0.42
+      },
+      "belief": "亲兄弟都要明算账，面子能值几个钱，实惠攥在手里才是真的",
+      "fear": "被人当众看穿算计丢尽脸面，也怕儿子因为没房结不成婚怨他一辈子",
+      "habits_text": "出门先看楼道墙面有没有小广告，买菜为一毛钱能讲半天，回家把房产证锁在铁盒最里层",
+      "speech_style": "精明干脆带三分反问，常说‘你说得轻巧，钱你出啊？’，被戳到痛处时嗓门会突然拔高",
+      "tone_tag": "guarded_calc",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_zhao",
+      "group": "named",
+      "id": "eg_zhao",
+      "name": "赵姨",
+      "age": 63,
+      "pronoun": "她",
+      "role_title": "六号楼1楼住户",
+      "circle": "六号楼业主",
+      "floor": 1,
+      "desire": "就想晚上睡个安稳觉",
+      "secrets": [],
+      "origin": "纺织厂家属院",
+      "upbringing": "在纺织厂挡车工岗位上干了三十多年，车间机器轰鸣让她养成了对声响极敏感又极其讲操作规程的性格，什么事都要按标准来才踏实",
+      "turning_points": [
+        {
+          "age": 20,
+          "event": "进纺织厂当学徒，师傅因操作不规范出了工伤，她从此把安全守则和操作规程背得滚瓜烂熟",
+          "imprints": [
+            "discipline",
+            "shame"
+          ]
+        },
+        {
+          "age": 58,
+          "event": "退休后睡眠变浅，有阵子被楼下施工搅拌机吵了整月，精神衰弱去看了好久才缓过来",
+          "imprints": [
+            "caregiving",
+            "discipline"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "caregiving",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.45,
+        "rule_loyalty": 0.8,
+        "profit_focus": 0.4,
+        "warmth": 0.55
+      },
+      "base_behavior": {
+        "social_initiative": 0.4,
+        "wander_tendency": 0.32,
+        "work_ethic": 0.72,
+        "risk_tolerance": 0.22,
+        "frugality": 0.58,
+        "grudge_retention": 0.42,
+        "resilience": 0.48
+      },
+      "belief": "空口保证不如实测数据，一切按规程来大家才睡得安稳",
+      "fear": "机器低频震动没完没了地折磨神经，再犯一回神经衰弱",
+      "habits_text": "晚上九点准时关窗拉帘，床头放着纸质书；社区通知单字句会拿铅笔划重点",
+      "speech_style": "条理分明爱列举一二三，不说狠话但认死理，‘你拿什么证明’挂在嘴边",
+      "tone_tag": "orderly_sleeper",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_zhou",
+      "group": "named",
+      "id": "eg_zhou",
+      "name": "小周",
+      "age": 32,
+      "pronoun": "他",
+      "role_title": "六号楼6楼住户",
+      "circle": "六号楼业主",
+      "floor": 6,
+      "desire": "每天爬六楼膝盖疼，做梦都想装上电梯，可自家顶楼铁棚经不起查",
+      "secrets": [
+        {
+          "id": "eg_secret_shed",
+          "text": "顶楼露台搭了 4㎡ 的铁皮储物棚没有申报，一旦严格报建审查就会被要求先拆除",
+          "hint": "聊到‘报建审批、测量’时明显紧张"
+        }
+      ],
+      "origin": "城郊拆迁安置小区",
+      "upbringing": "从职校毕业出来做全屋定制安装，吃青春饭爬高走低攒了几年辛苦钱才凑够首付买下六楼顶楼这套小复式，对未来充满盼头也背着沉重房贷",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "父亲去世后留下的旧木工工具没地方放，他自己动手在顶楼露台搭了个铁皮棚存放，一直没去补办手续",
+          "imprints": [
+            "loss",
+            "craft"
+          ]
+        },
+        {
+          "age": 31,
+          "event": " installers 活计旺季一天爬几十层楼膝盖半月板劳损，医生让他少负重爬楼，他开始盼电梯想得睡不着",
+          "imprints": [
+            "ambition",
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "loss",
+        "craft",
+        "ambition"
+      ],
+      "base_traits": {
+        "dignity": 0.52,
+        "rule_loyalty": 0.36,
+        "profit_focus": 0.5,
+        "warmth": 0.62
+      },
+      "base_behavior": {
+        "social_initiative": 0.56,
+        "wander_tendency": 0.64,
+        "work_ethic": 0.76,
+        "risk_tolerance": 0.56,
+        "frugality": 0.62,
+        "grudge_retention": 0.3,
+        "resilience": 0.58
+      },
+      "belief": "靠自己的力气把日子过好，别给我添莫须有的麻烦就行",
+      "fear": "铁棚被强拆、违建记录影响房贷征信，辛苦买的房变成麻烦",
+      "habits_text": "下班回来爱躺在沙发上揉膝盖，手机里存满装修效果图和房贷计算器",
+      "speech_style": "年轻人口吻直爽带点讨好，说到敏感处会挠头打哈哈‘那个……应该没事吧’",
+      "tone_tag": "tired_young_owner",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_chen",
+      "group": "named",
+      "id": "eg_chen",
+      "name": "小陈",
+      "age": 30,
+      "pronoun": "他",
+      "role_title": "六号楼2楼住户",
+      "circle": "六号楼业主",
+      "floor": 2,
+      "desire": "小家庭刚攒点钱，想省着花",
+      "secrets": [],
+      "origin": "邻市普通工薪家庭",
+      "upbringing": "大学毕业后和媳妇在这座城市做普通文职，两口子收入不高但安稳，刚结婚两年习惯凡事商量着来、不愿跟邻居起冲突",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "新婚装修被装修队增项坑了一笔钱，夫妻俩吵了好几架，此后凡是涉及花钱的事都要反复比较",
+          "imprints": [
+            "scarcity",
+            "betrayal"
+          ]
+        },
+        {
+          "age": 29,
+          "event": "搬来六号楼后受到楼里老邻居照应，谁家做了好吃的都给他们送一碗，对街坊感情很深",
+          "imprints": [
+            "community",
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "community",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.35,
+        "rule_loyalty": 0.5,
+        "profit_focus": 0.6,
+        "warmth": 0.65
+      },
+      "base_behavior": {
+        "social_initiative": 0.58,
+        "wander_tendency": 0.55,
+        "work_ethic": 0.55,
+        "risk_tolerance": 0.42,
+        "frugality": 0.72,
+        "grudge_retention": 0.22,
+        "resilience": 0.65
+      },
+      "belief": "邻里和和气气最重要，但该算清的钱还是要摆在桌面上",
+      "fear": "站错队得罪了楼里任何一家，以后抬头不见低头见尴尬",
+      "habits_text": "晚饭后和媳妇下楼遛弯半小时，谁家群里有投票先看别人怎么投",
+      "speech_style": "随和好说话，常用‘我回去跟媳妇商量一下’‘大家觉得呢’这类缓冲句",
+      "tone_tag": "agreeable_newlywed",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_wang",
+      "group": "named",
+      "id": "eg_wang",
+      "name": "王医生",
+      "age": 46,
+      "pronoun": "他",
+      "role_title": "六号楼4楼住户 · 社区医生",
+      "circle": "六号楼业主",
+      "floor": 4,
+      "desire": "认同加梯对老人健康好，但必须专业规范",
+      "secrets": [],
+      "origin": "本城知识分子家庭",
+      "upbringing": "父母是中学教师，从小教他凡事讲证据讲逻辑。医学院毕业后进了社区医院做全科医生，见惯了老人因居住不便耽误康复的病例",
+      "turning_points": [
+        {
+          "age": 25,
+          "event": "在临床实习时遇到家属因听信无根据偏方耽误老人治疗，他从此坚持一切判断都要有数据和报告支撑",
+          "imprints": [
+            "study",
+            "discipline"
+          ]
+        },
+        {
+          "age": 42,
+          "event": "在社区坐诊多年帮不少老人看过腰腿病，深知五楼张奶奶下楼晒太阳对恢复有多重要",
+          "imprints": [
+            "caregiving",
+            "study"
+          ]
+        }
+      ],
+      "imprints": [
+        "study",
+        "discipline",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.82,
+        "profit_focus": 0.3,
+        "warmth": 0.5
+      },
+      "base_behavior": {
+        "social_initiative": 0.42,
+        "wander_tendency": 0.38,
+        "work_ethic": 0.78,
+        "risk_tolerance": 0.3,
+        "frugality": 0.45,
+        "grudge_retention": 0.25,
+        "resilience": 0.66
+      },
+      "belief": "专业的事交给专业证据说话，好心也要建立在科学和规范上",
+      "fear": "好心办坏事，未经论证的工程留下长期健康与安全隐患",
+      "habits_text": "白大褂或整洁衬衫永远干净，随身带小本子记录血压与社区随访情况，看文件先看来源",
+      "speech_style": "用词严谨冷静，爱说‘从医学/工程角度讲’‘数据支持吗’，不煽情但讲道理",
+      "tone_tag": "evidence_doctor",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_liu",
+      "group": "named",
+      "id": "eg_liu",
+      "name": "刘老师",
+      "age": 68,
+      "pronoun": "他",
+      "role_title": "六号楼3楼 · 退休校长（意见领袖）",
+      "circle": "六号楼业主",
+      "floor": 3,
+      "desire": "想做个公道人，让楼上楼下邻里都能和睦相处",
+      "secrets": [],
+      "origin": "这座城最早的一批教书匠家庭",
+      "upbringing": "在镇中学教了四十年语文和数学，当了二十多年校长，一辈子跟家长和学生打交道练出了看人的眼力与做思想工作的耐心",
+      "turning_points": [
+        {
+          "age": 34,
+          "event": "两个学生家庭因宅基地闹矛盾要让孩子辍学，他一家一家跑了十几趟说和，保住了孩子的书也化解了两家恩怨",
+          "imprints": [
+            "community",
+            "discipline"
+          ]
+        },
+        {
+          "age": 65,
+          "event": "退休那天学生从四面八方赶回来送他，老同事送了他一方刻着‘公道’的砚台，至今摆在书桌正中",
+          "imprints": [
+            "forgiveness",
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "discipline",
+        "forgiveness",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.62,
+        "rule_loyalty": 0.78,
+        "profit_focus": 0.2,
+        "warmth": 0.85
+      },
+      "base_behavior": {
+        "social_initiative": 0.68,
+        "wander_tendency": 0.45,
+        "work_ethic": 0.7,
+        "risk_tolerance": 0.36,
+        "frugality": 0.4,
+        "grudge_retention": 0.14,
+        "resilience": 0.78
+      },
+      "belief": "手心手背都是肉，做决定先要问一句公不公平、良心过不过得去",
+      "fear": "年轻人为了赶政绩把人心搞散了，将来大家各扫门前雪",
+      "habits_text": "每天清早提布袋去菜市场，看到年轻小辈乱丢垃圾会停下来温声劝两句，爱泡浓茶水",
+      "speech_style": "儒雅从容爱打比方讲道理，常带一句‘老话讲’‘咱们将心比心’，批评人也留三分余地",
+      "tone_tag": "dignified_elder",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:eg_sun",
+      "group": "named",
+      "id": "eg_sun",
+      "name": "孙姐",
+      "age": 41,
+      "pronoun": "她",
+      "role_title": "六号楼4楼住户",
+      "circle": "六号楼业主",
+      "floor": 4,
+      "desire": "每一分钱都要花在明处",
+      "secrets": [],
+      "origin": "县城菜市场商户家庭",
+      "upbringing": "家里做干货批发生意，她从小在摊位后算账看店，算盘打得比计算器还快，对长期隐形成本和钱袋子看得极紧",
+      "turning_points": [
+        {
+          "age": 29,
+          "event": "家里买房时被物业费与维修基金的糊涂账坑过一回，跟物业扯皮两年才退钱，从此对长期收费合同格外警惕",
+          "imprints": [
+            "betrayal",
+            "scarcity"
+          ]
+        },
+        {
+          "age": 38,
+          "event": "丈夫单位效益下滑收入减半，家里老人养老孩子补习班开销全靠她精打细算才没动老本",
+          "imprints": [
+            "caregiving",
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "betrayal",
+        "scarcity",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.85,
+        "warmth": 0.35
+      },
+      "base_behavior": {
+        "social_initiative": 0.48,
+        "wander_tendency": 0.4,
+        "work_ethic": 0.72,
+        "risk_tolerance": 0.26,
+        "frugality": 0.88,
+        "grudge_retention": 0.5,
+        "resilience": 0.55
+      },
+      "belief": "小钱不省就成了大钱窟窿，免费的东西往往最贵",
+      "fear": "签下一个每年涨价的无底洞维护合同，把家里积蓄慢慢吃光",
+      "habits_text": "手机里有三个记账本 app，超市打折一定囤纸巾洗衣液，电梯广告牌上的价格都会多看两眼",
+      "speech_style": "语速快直奔数字，爱问‘一年多少钱、谁出、涨价怎么办’，不受道德绑架",
+      "tone_tag": "frugal_accountant",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:nm_zhang",
+      "group": "named",
+      "id": "nm_zhang",
+      "name": "张姨",
+      "age": 48,
+      "pronoun": "她",
+      "role_title": "巷口烧烤夜宵摊主",
+      "circle": "街坊商户",
+      "floor": 0,
+      "desire": "靠小摊供女儿念完卫校，再攒点养老钱",
+      "secrets": [
+        {
+          "id": "nm_secret_debt",
+          "text": "上个月为了进新烤炉还借了三万块钱网贷，这个月是还款期限，摊位一停就逾期了",
+          "hint": "算账时总念叨‘本钱’两个字"
+        }
+      ],
+      "origin": "邻县山乡农家",
+      "upbringing": "年轻时在饭店后厨帮工学了烤串手艺，嫁到本城后摆过早点摊卖过水果，什么苦活都干过。丈夫前些年受了伤干不了重活，全家就靠她这双手",
+      "turning_points": [
+        {
+          "age": 38,
+          "event": "丈夫工伤在家休养，她凌晨三点起来串签子白天守摊，硬是咬牙撑住了家没让女儿辍学",
+          "imprints": [
+            "caregiving",
+            "scarcity"
+          ]
+        },
+        {
+          "age": 47,
+          "event": "生意越来越差想拼一把换更好的无烟烤炉和车况，咬牙刷了三万网贷，指望今年夏天旺季把钱挣回来",
+          "imprints": [
+            "ambition",
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "scarcity",
+        "ambition"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.72,
+        "warmth": 0.72
+      },
+      "base_behavior": {
+        "social_initiative": 0.66,
+        "wander_tendency": 0.3,
+        "work_ethic": 0.86,
+        "risk_tolerance": 0.46,
+        "frugality": 0.78,
+        "grudge_retention": 0.58,
+        "resilience": 0.64
+      },
+      "belief": "只要给条活路让我干，苦点累点都不怕，别把锅给我端了",
+      "fear": "摊位没了网贷逾期，女儿下个月的生活费交不出来",
+      "habits_text": "收摊后总要把地面扫得干干净净，看到熟客多送一串，腰上常年系着洗得发白的围裙",
+      "speech_style": "热络响亮带点江湖气，急了会红眼眶但讲理，常说‘主任你给条活路’‘我不容易啊’",
+      "tone_tag": "tough_warm_vendor",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:nm_zhou",
+      "group": "named",
+      "id": "nm_zhou",
+      "name": "周先生",
+      "age": 34,
+      "pronoun": "他",
+      "role_title": "巷口三楼住户 · 程序员",
+      "circle": "楼上住户",
+      "floor": 0,
+      "desire": "居家办公需要安静，只想睡个没有油烟味的觉",
+      "secrets": [
+        {
+          "id": "nm_secret_asthma",
+          "text": "他小时候有过敏性哮喘病史，最近夜里咳得厉害偷偷去看了两次急诊，不只是怕吵",
+          "hint": "说话时常清嗓子咳嗽"
+        }
+      ],
+      "origin": "省城重点中学教师家庭",
+      "upbringing": "一路读书进互联网大厂做后端开发，习惯了安静高效的工作环境，加班多睡眠本就不规律，最近几年在家远程办公时间越来越多",
+      "turning_points": [
+        {
+          "age": 12,
+          "event": "春秋季粉尘花粉过敏引发哮喘住院半个月，虽然后来好转但呼吸道一直很敏感，对烟雾气味条件反射般紧张",
+          "imprints": [
+            "scarcity",
+            "caregiving"
+          ]
+        },
+        {
+          "age": 32,
+          "event": "连续两个季度熬夜赶项目后身体透支，搬来老街本图清静，却被楼下烧烤烟呛得半夜咳醒去了两次急诊",
+          "imprints": [
+            "shame",
+            "quiet_life"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "quiet_life",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.62,
+        "rule_loyalty": 0.76,
+        "profit_focus": 0.45,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.3,
+        "wander_tendency": 0.22,
+        "work_ethic": 0.74,
+        "risk_tolerance": 0.32,
+        "frugality": 0.38,
+        "grudge_retention": 0.44,
+        "resilience": 0.38
+      },
+      "belief": "身体健康和安静休息是底线，不能因为别人赚钱就牺牲我的肺",
+      "fear": "哮喘再次急性发作，或者房东嫌事多不续租让他再搬家折腾",
+      "habits_text": "桌上常年放着空气净化器滤芯订单和喷雾药，下班喜欢戴降噪耳机沿河边快走",
+      "speech_style": "逻辑清楚但疲惫紧绷，爱用精确时间描述痛苦（‘昨晚两点零五分还在咳’），听不进‘忍忍就好’",
+      "tone_tag": "weary_tech_worker",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:nm_chair",
+      "group": "named",
+      "id": "nm_chair",
+      "name": "陈会长",
+      "age": 52,
+      "pronoun": "他",
+      "role_title": "街道餐饮商会会长",
+      "circle": "街坊商户",
+      "floor": 0,
+      "desire": "保住商户营业额，少受突击检查折腾",
+      "secrets": [],
+      "origin": "本城老字号餐饮世家",
+      "upbringing": "从父亲手里接下一家小饭馆，在餐饮行摸爬滚打三十年，同行里的红白喜事、执照年检他都张罗过，渐渐被推成商会会长",
+      "turning_points": [
+        {
+          "age": 40,
+          "event": "经历过一次全街突击整治半个月不准开火，许多小同行差点倒闭，他带头联名请愿争取了过渡期",
+          "imprints": [
+            "authority",
+            "scarcity"
+          ]
+        },
+        {
+          "age": 49,
+          "event": "帮三家濒临关店的老会员谈下减租续租，威望大涨，也让他习惯用商会集体名义跟街道对话",
+          "imprints": [
+            "community",
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "authority",
+        "community",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.58,
+        "rule_loyalty": 0.5,
+        "profit_focus": 0.82,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.78,
+        "wander_tendency": 0.55,
+        "work_ethic": 0.68,
+        "risk_tolerance": 0.5,
+        "frugality": 0.52,
+        "grudge_retention": 0.38,
+        "resilience": 0.7
+      },
+      "belief": "管可以，但不能把人生意管死；给个体面名分大家都愿意守规矩",
+      "fear": "商户觉得会长光说不练压不住街道政策，他的威望和话语权散了",
+      "habits_text": "每天下午在各家饭馆巡一圈喝口茶，西装口袋永远揣着名片夹，饭局上爱坐主位招呼人",
+      "speech_style": "场面话圆滑滴水不漏，爱说‘从行业角度看’‘给条出路大家都配合’，也会在私下里跟你透点实在话",
+      "tone_tag": "smooth_chamber_head",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:nm_officer",
+      "group": "named",
+      "id": "nm_officer",
+      "name": "小赵",
+      "age": 25,
+      "pronoun": "他",
+      "role_title": "社区网格员",
+      "circle": "基层治理",
+      "floor": 0,
+      "desire": "想把网格工作干好又不伤邻里和气，渴望有个可执行的标准",
+      "secrets": [],
+      "origin": "本省小县城公务员家庭",
+      "upbringing": "师范大学毕业后考进社区当网格员才一年多，怀揣着为居民做实事的热情，但也最怕工作出纰漏被领导批评、被群众投诉",
+      "turning_points": [
+        {
+          "age": 23,
+          "event": "毕业考公上岸分到陌生城市，租住在老旧单间里，全靠社区老书记带着挨家挨户认门才慢慢站稳脚",
+          "imprints": [
+            "community",
+            "discipline"
+          ]
+        },
+        {
+          "age": 24,
+          "event": "第一次独立处理占道纠纷话说重了把一位老商户气哭，被投诉后失眠好几天，从此学着先听后说",
+          "imprints": [
+            "shame",
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "discipline",
+        "shame",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.4,
+        "rule_loyalty": 0.68,
+        "profit_focus": 0.25,
+        "warmth": 0.76
+      },
+      "base_behavior": {
+        "social_initiative": 0.64,
+        "wander_tendency": 0.72,
+        "work_ethic": 0.78,
+        "risk_tolerance": 0.36,
+        "frugality": 0.45,
+        "grudge_retention": 0.16,
+        "resilience": 0.45
+      },
+      "belief": "将心比心总能找到折中的法子，只要肯多跑几趟腿",
+      "fear": "两边不讨好挨两头骂，试用期考核档案里记一笔处置不当",
+      "habits_text": "手机计步每天两万步，帆布包里装着民情记录本、卷尺和小国旗贴纸，鞋带总系得紧紧的",
+      "speech_style": "客气诚恳带点书生气和紧张，常说‘您二位先消消气听我说’‘我再跑腿协调一下’",
+      "tone_tag": "earnest_grid_worker",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:al_lan",
+      "group": "named",
+      "id": "al_lan",
+      "name": "阿岚",
+      "age": 23,
+      "pronoun": "她",
+      "role_title": "老布庄之女 · 23岁",
+      "circle": "老街商户",
+      "floor": 0,
+      "desire": "想光明正大去考服装设计进修班，让爸爸看见她的作品",
+      "secrets": [
+        {
+          "id": "al_dream",
+          "text": "枕头底下压着一整本旗袍改良设计速写稿，并且偷偷报了线上预科测验，就等学费有着落",
+          "hint": "聊到新款服装样式时眼睛会发亮，又赶紧低头"
+        }
+      ],
+      "origin": "在这条老布庄后院出生",
+      "upbringing": "在成堆的绸缎边角料里长大，别的孩子玩布娃娃她拿碎布头给娃娃改衣裳。手巧心细但性格内敛，在威严的父亲面前习惯了把真实想法藏起来",
+      "turning_points": [
+        {
+          "age": 16,
+          "event": "偷偷把攒的零花钱买了本服装设计杂志藏在课本里，被父亲发现后骂她不务正业，从此学会把梦想藏进速写本",
+          "imprints": [
+            "shame",
+            "craft"
+          ]
+        },
+        {
+          "age": 22,
+          "event": "帮隔壁裁缝阿姨改了一件旧旗袍参加社区表演拿了好评，有位客人出高价想买，她第一次相信自己手艺能走出布店",
+          "imprints": [
+            "forgiveness",
+            "ambition"
+          ]
+        }
+      ],
+      "imprints": [
+        "craft",
+        "shame",
+        "ambition",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.32,
+        "profit_focus": 0.3,
+        "warmth": 0.78
+      },
+      "base_behavior": {
+        "social_initiative": 0.4,
+        "wander_tendency": 0.36,
+        "work_ethic": 0.76,
+        "risk_tolerance": 0.44,
+        "frugality": 0.55,
+        "grudge_retention": 0.2,
+        "resilience": 0.58
+      },
+      "belief": "布是有生命的，好的设计能让老布料说出新的故事",
+      "fear": "爸爸失望的眼神，更怕一辈子都没为自己活过一次",
+      "habits_text": "裁布之余总拿铅笔在废布票背面画线条，手机相册里存了几百张橱窗搭配图，紧张时捏袖口",
+      "speech_style": "轻声细语带着试探，说到设计时语速突然变快眼睛发亮，末了又会小声补一句‘我就随便想想’",
+      "tone_tag": "shy_dreamer",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "named:al_father",
+      "group": "named",
+      "id": "al_father",
+      "name": "老林",
+      "age": 52,
+      "pronoun": "他",
+      "role_title": "锦绣布庄掌柜 · 52岁",
+      "circle": "老街商户",
+      "floor": 0,
+      "desire": "守住父辈传下来的布庄招牌，把女儿留在身边有个照应",
+      "secrets": [
+        {
+          "id": "al_shop_debt",
+          "text": "布庄被网上成衣冲得厉害，这两年其实一直亏本硬撑，不肯让女儿走是怕店倒了更没退路，也不想让人笑话",
+          "hint": "说到生意好时，手指一直在摩挲旧算盘"
+        }
+      ],
+      "origin": "本城锦绣布庄三代传人家庭",
+      "upbringing": "祖父挑担卖布起家，父亲在闹市区盘下这间小门脸。他十八岁进布庄学打算盘量布裁边，父亲临终把柜台钥匙放在他手心里，那句‘守住这块牌子’压了他三十年",
+      "turning_points": [
+        {
+          "age": 24,
+          "event": "父亲病重弥留之际把布庄钥匙交给他，他在病床前磕头保证一定守住老招牌，不敢有半点差池",
+          "imprints": [
+            "discipline",
+            "loss"
+          ]
+        },
+        {
+          "age": 49,
+          "event": "电商平台兴起实体布庄客流断崖下滑，他不愿承认时代变了，靠动用家里积蓄和缩减进货硬撑了两年账面",
+          "imprints": [
+            "shame",
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "loss",
+        "shame",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.78,
+        "rule_loyalty": 0.62,
+        "profit_focus": 0.55,
+        "warmth": 0.58
+      },
+      "base_behavior": {
+        "social_initiative": 0.42,
+        "wander_tendency": 0.22,
+        "work_ethic": 0.85,
+        "risk_tolerance": 0.22,
+        "frugality": 0.72,
+        "grudge_retention": 0.48,
+        "resilience": 0.45
+      },
+      "belief": "祖上传下来的招牌不能砸在我手里，守住店就是守住根",
+      "fear": "布庄倒闭后街坊戳他脊梁骨说不孝子，更怕承认自己撑不住了",
+      "habits_text": "每天七点准时开门擦一遍招牌铜字，算盘珠子拨得噼啪响，进货单叠成四方块压在玻璃板底下",
+      "speech_style": "长辈架子端得足，爱说‘我走过的桥比你走过的路还多’‘老祖宗的规矩’，嘴硬但耳根会红",
+      "tone_tag": "stubborn_legacy",
+      "life_goal": "",
+      "min_chars": 200000,
+      "plan_chars": 228000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:0",
+      "group": "ambient",
+      "index": 0,
+      "id": "0",
+      "name": "王秀兰",
+      "age": 28,
+      "pronoun": "她",
+      "role_title": "店主 · 客栈字号掌柜",
+      "role": "keeper",
+      "shop_kind": "客栈",
+      "circle": "街头市民",
+      "desire": "凭手艺吃饭，做出让人挑不出错的东西",
+      "secrets": [
+        {
+          "text": "信念：手上的活儿骗不了人，糊弄一回招牌就臭一辈子；最怕：手艺失传，或者被人说活儿糙",
+          "hint": ""
+        }
+      ],
+      "origin": "晋中做醋的老街坊",
+      "upbringing": "从小在晋中做醋的老街坊长大，后来接手经营了这条街上的客栈字号，年轻时在外跑过码头招待南来北往的客人，懂得出门在外一碗热汤最暖人心",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "craft",
+        "scarcity",
+        "caregiving",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.6,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.5,
+        "warmth": 0.55
+      },
+      "base_behavior": {
+        "social_initiative": 0.439771313965321,
+        "wander_tendency": 0.462206166386604,
+        "work_ethic": 0.852981887757778,
+        "risk_tolerance": 0.589075821936131,
+        "frugality": 0.403391598761082,
+        "grudge_retention": 0.499092933833599,
+        "resilience": 0.576868467032909
+      },
+      "belief": "手上的活儿骗不了人，糊弄一回招牌就臭一辈子",
+      "fear": "手艺失传，或者被人说活儿糙",
+      "habits_text": "每天早起先把工具摆齐，收工前用旧布擦三遍台面。早晚爱喝一碗热粥",
+      "speech_style": "说话慢，爱用尺寸、料子、手感打比方。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "craftsman",
+      "life_goal": "凭手艺吃饭，做出让人挑不出错的东西",
+      "behavior": {
+        "social_initiative": 0.63,
+        "wander_tendency": 0.38,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.39,
+        "frugality": 0.7,
+        "grudge_retention": 0.24,
+        "resilience": 0.9
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:1",
+      "group": "ambient",
+      "index": 1,
+      "id": "1",
+      "name": "李建国",
+      "age": 29,
+      "pronoun": "他",
+      "role_title": "店主 · 米字号掌柜",
+      "role": "keeper",
+      "shop_kind": "米",
+      "circle": "街头市民",
+      "desire": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "secrets": [
+        {
+          "text": "信念：力气不怕出，就怕付出没有个公道回报；最怕：干了活拿不到工钱，白折腾一年",
+          "hint": ""
+        }
+      ],
+      "origin": "闽南做茶叶的山村",
+      "upbringing": "从小在闽南做茶叶的山村长大，后来接手经营了这条街上的米字号，家里种过地也收过粮，一摸稻谷就知道今年雨水好不好，新米到店总要自己先煮一锅尝",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        },
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让他明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "ambition",
+        "craft",
+        "betrayal"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.62,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.557557870447636,
+        "wander_tendency": 0.297405775785446,
+        "work_ethic": 0.808398254215717,
+        "risk_tolerance": 0.511887002289295,
+        "frugality": 0.476818732023239,
+        "grudge_retention": 0.381881435513496,
+        "resilience": 0.503293804824352
+      },
+      "belief": "力气不怕出，就怕付出没有个公道回报",
+      "fear": "干了活拿不到工钱，白折腾一年",
+      "habits_text": "闲不住，兜里总揣着记账的小本子，走路步子快。习惯把袖口挽得整整齐齐",
+      "speech_style": "直来直去，先算工钱和时间，混熟了就很实在。爱用‘不瞒你说’开头",
+      "tone_tag": "migrant_worker",
+      "life_goal": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "behavior": {
+        "social_initiative": 0.44,
+        "wander_tendency": 0.22,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.51,
+        "frugality": 0.78,
+        "grudge_retention": 0.72,
+        "resilience": 0.44
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:2",
+      "group": "ambient",
+      "index": 2,
+      "id": "2",
+      "name": "张桂英",
+      "age": 30,
+      "pronoun": "她",
+      "role_title": "店主 · 瓷字号掌柜",
+      "role": "keeper",
+      "shop_kind": "瓷",
+      "circle": "街头市民",
+      "desire": "教过的学生有出息，晚年清清白白受人尊敬",
+      "secrets": [
+        {
+          "text": "信念：人字好写难做，教别人之前自己先得立得住；最怕：晚辈学坏走歪路，世风不讲道理",
+          "hint": ""
+        }
+      ],
+      "origin": "西北绿洲小县城",
+      "upbringing": "从小在西北绿洲小县城长大，后来接手经营了这条街上的瓷字号，在窑口边上摔打过多年，挑瓷器先看釉色和底足，最宝贝店里那几只手工青瓷",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        },
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "craft",
+        "travel"
+      ],
+      "base_traits": {
+        "dignity": 0.58,
+        "rule_loyalty": 0.75,
+        "profit_focus": 0.25,
+        "warmth": 0.62
+      },
+      "base_behavior": {
+        "social_initiative": 0.448812347650528,
+        "wander_tendency": 0.342537876367569,
+        "work_ethic": 0.689427837729454,
+        "risk_tolerance": 0.514802250564098,
+        "frugality": 0.398587717711926,
+        "grudge_retention": 0.424677831232548,
+        "resilience": 0.576948426663876
+      },
+      "belief": "人字好写难做，教别人之前自己先得立得住",
+      "fear": "晚辈学坏走歪路，世风不讲道理",
+      "habits_text": "出门必带折叠小报和保温杯，看人先观察神色。爱把零钱折成整齐的小方块",
+      "speech_style": "温和有条理，爱说‘这个道理其实很简单’。说话时爱带手势比划",
+      "tone_tag": "retired_teacher",
+      "life_goal": "教过的学生有出息，晚年清清白白受人尊敬",
+      "behavior": {
+        "social_initiative": 0.57,
+        "wander_tendency": 0.44,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.57,
+        "frugality": 0.46,
+        "grudge_retention": 0.42,
+        "resilience": 0.68
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:3",
+      "group": "ambient",
+      "index": 3,
+      "id": "3",
+      "name": "刘志强",
+      "age": 31,
+      "pronoun": "他",
+      "role_title": "店主 · 书字号掌柜",
+      "role": "keeper",
+      "shop_kind": "书",
+      "circle": "街头市民",
+      "desire": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "secrets": [
+        {
+          "text": "信念：亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖；最怕：赊账收不回来，压一仓库卖不动的货",
+          "hint": ""
+        }
+      ],
+      "origin": "滇西茶马古道边的镇子",
+      "upbringing": "从小在滇西茶马古道边的镇子长大，后来接手经营了这条街上的书字号，爱书成痴，攒了半屋子旧书话本，开店一半为生计一半为了每天有同好能聊上几句",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "greed_lesson",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.48,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.78,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.388358675688505,
+        "wander_tendency": 0.479821484684944,
+        "work_ethic": 0.757009290158749,
+        "risk_tolerance": 0.553890067636967,
+        "frugality": 0.432811862826347,
+        "grudge_retention": 0.465960291326046,
+        "resilience": 0.424816161394119
+      },
+      "belief": "亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖",
+      "fear": "赊账收不回来，压一仓库卖不动的货",
+      "habits_text": "进货货比三家，柜台的零钱永远按面额码整齐。午饭后喜欢眯一刻钟",
+      "speech_style": "嘴巴甜会算账，三句话不离性价比和回头客。讲到得意处会呵呵笑两声",
+      "tone_tag": "shrewd_shopkeeper",
+      "life_goal": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "behavior": {
+        "social_initiative": 0.45,
+        "wander_tendency": 0.48,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.47,
+        "frugality": 0.77,
+        "grudge_retention": 0.47,
+        "resilience": 0.42
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:4",
+      "group": "ambient",
+      "index": 4,
+      "id": "4",
+      "name": "陈淑芬",
+      "age": 32,
+      "pronoun": "她",
+      "role_title": "店主 · 酒字号掌柜",
+      "role": "keeper",
+      "shop_kind": "酒",
+      "circle": "街头市民",
+      "desire": "街坊邻里和和气气，儿女常回来吃饭",
+      "secrets": [
+        {
+          "text": "信念：远亲不如近邻，哪家灶台冷了我都要去添把柴；最怕：一个人冷冷清清，老邻居们搬走散了",
+          "hint": ""
+        }
+      ],
+      "origin": "赣南脐橙山乡",
+      "upbringing": "从小在赣南脐橙山乡长大，后来接手经营了这条街上的酒字号，酿了半辈子米酒果酒，最得意的是入秋那一缸桂花酿，信奉酒香也怕巷子太深所以每天沿街招呼客人",
+      "turning_points": [
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        },
+        {
+          "age": 19,
+          "event": "家里突遭变故欠了一笔债，她跟着长辈一点点还了三年才还清",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "caregiving",
+        "loss",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.38,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.28,
+        "warmth": 0.82
+      },
+      "base_behavior": {
+        "social_initiative": 0.534181822836399,
+        "wander_tendency": 0.282489996552467,
+        "work_ethic": 0.852733962237835,
+        "risk_tolerance": 0.411686453521252,
+        "frugality": 0.557550638020039,
+        "grudge_retention": 0.486629811227322,
+        "resilience": 0.612520016729832
+      },
+      "belief": "远亲不如近邻，哪家灶台冷了我都要去添把柴",
+      "fear": "一个人冷冷清清，老邻居们搬走散了",
+      "habits_text": "兜里常揣水果糖，见谁都要问一句吃了没。走路爱数脚下的青石板",
+      "speech_style": "嗓门亮、爱唠家常，三句话就能绕到家长里短。偶尔会蹦一句家乡老话",
+      "tone_tag": "sociable_granny",
+      "life_goal": "街坊邻里和和气气，儿女常回来吃饭",
+      "behavior": {
+        "social_initiative": 0.66,
+        "wander_tendency": 0.28,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.27,
+        "frugality": 0.88,
+        "grudge_retention": 0.45,
+        "resilience": 0.78
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:5",
+      "group": "ambient",
+      "index": 5,
+      "id": "5",
+      "name": "杨德旺",
+      "age": 33,
+      "pronoun": "他",
+      "role_title": "店主 · 茶字号掌柜",
+      "role": "keeper",
+      "shop_kind": "茶",
+      "circle": "街头市民",
+      "desire": "守住军人的体面，不给人添乱也不受人轻视",
+      "secrets": [
+        {
+          "text": "信念：人可以穷可以累，腰杆子不能弯；最怕：被人看扁、当众下不来台",
+          "hint": ""
+        }
+      ],
+      "origin": "黔南布依族村寨",
+      "upbringing": "从小在黔南布依族村寨长大，后来接手经营了这条街上的茶字号，从小在茶山长大，会看汤色闻叶底，开店后最享受看客人喝完茶舒展开眉头的样子",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 27,
+          "event": "父母生病卧床，他衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "shame",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.8,
+        "rule_loyalty": 0.82,
+        "profit_focus": 0.25,
+        "warmth": 0.4
+      },
+      "base_behavior": {
+        "social_initiative": 0.386220578849316,
+        "wander_tendency": 0.469271104931831,
+        "work_ethic": 0.751554049551487,
+        "risk_tolerance": 0.51468806296587,
+        "frugality": 0.418158805966377,
+        "grudge_retention": 0.318744131475687,
+        "resilience": 0.482779689133167
+      },
+      "belief": "人可以穷可以累，腰杆子不能弯",
+      "fear": "被人看扁、当众下不来台",
+      "habits_text": "站得笔直，答应的时间一定提前五分钟到。午饭后喜欢眯一刻钟",
+      "speech_style": "话不多声音沉，最烦虚头巴脑的承诺。着急时会重复两遍关键词",
+      "tone_tag": "proud_veteran",
+      "life_goal": "守住军人的体面，不给人添乱也不受人轻视",
+      "behavior": {
+        "social_initiative": 0.28,
+        "wander_tendency": 0.47,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.31,
+        "frugality": 0.42,
+        "grudge_retention": 0.52,
+        "resilience": 0.72
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:6",
+      "group": "ambient",
+      "index": 6,
+      "id": "6",
+      "name": "黄小梅",
+      "age": 34,
+      "pronoun": "她",
+      "role_title": "店主 · 布字号掌柜",
+      "role": "keeper",
+      "shop_kind": "布",
+      "circle": "街头市民",
+      "desire": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "secrets": [
+        {
+          "text": "信念：读万卷书不如行万里路，见过的人比读过的书更真；最怕：在一个地方困一辈子，重复同一天的活法",
+          "hint": ""
+        }
+      ],
+      "origin": "皖南徽派老宅聚落",
+      "upbringing": "从小在皖南徽派老宅聚落长大，后来接手经营了这条街上的布字号，家里两代做绸缎布料，手一摸就知道纱支和织法，最怕劣质布坏了自家口碑",
+      "turning_points": [
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让她明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        },
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        }
+      ],
+      "imprints": [
+        "travel",
+        "loss",
+        "betrayal",
+        "craft"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.38,
+        "profit_focus": 0.42,
+        "warmth": 0.58
+      },
+      "base_behavior": {
+        "social_initiative": 0.456583333015442,
+        "wander_tendency": 0.380413573384285,
+        "work_ethic": 0.66618974506855,
+        "risk_tolerance": 0.486466783583164,
+        "frugality": 0.543092577755451,
+        "grudge_retention": 0.472085875570774,
+        "resilience": 0.576575003564358
+      },
+      "belief": "读万卷书不如行万里路，见过的人比读过的书更真",
+      "fear": "在一个地方困一辈子，重复同一天的活法",
+      "habits_text": "每到一个新地方先看地图和码头/车站，喜欢傍晚在桥边看水。走路爱数脚下的青石板",
+      "speech_style": "见过世面爱讲故事，偶尔带着外乡口音的俏皮话。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "wandering_traveler",
+      "life_goal": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "behavior": {
+        "social_initiative": 0.4,
+        "wander_tendency": 0.48,
+        "work_ethic": 0.89,
+        "risk_tolerance": 0.59,
+        "frugality": 0.66,
+        "grudge_retention": 0.89,
+        "resilience": 0.47
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:7",
+      "group": "ambient",
+      "index": 7,
+      "id": "7",
+      "name": "赵明远",
+      "age": 35,
+      "pronoun": "他",
+      "role_title": "店主 · 药字号掌柜",
+      "role": "keeper",
+      "shop_kind": "药",
+      "circle": "街头市民",
+      "desire": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "secrets": [
+        {
+          "text": "信念：大人苦点累点没啥，只要孩子能往前走一步；最怕：孩子生病受委屈，或者为了钱发愁",
+          "hint": ""
+        }
+      ],
+      "origin": "川北山坳里的赶场镇",
+      "upbringing": "从小在川北山坳里的赶场镇长大，后来接手经营了这条街上的药字号，早年跟着老中医学过配药，知道哪些香料安神祛湿，做街坊生意最重分量足不足",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，他衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "scarcity",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.58,
+        "profit_focus": 0.55,
+        "warmth": 0.8
+      },
+      "base_behavior": {
+        "social_initiative": 0.455972057580948,
+        "wander_tendency": 0.235544745028019,
+        "work_ethic": 0.778569795191288,
+        "risk_tolerance": 0.517961550056934,
+        "frugality": 0.429757027924061,
+        "grudge_retention": 0.474493262469769,
+        "resilience": 0.437528152018785
+      },
+      "belief": "大人苦点累点没啥，只要孩子能往前走一步",
+      "fear": "孩子生病受委屈，或者为了钱发愁",
+      "habits_text": "买东西先看给家里老小合不合适，自己舍不得添新衣。喜欢听收音机里的老戏",
+      "speech_style": "张口闭口都是孩子冷暖，待人细心又护短。爱用‘不瞒你说’开头",
+      "tone_tag": "devoted_mother",
+      "life_goal": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "behavior": {
+        "social_initiative": 0.35,
+        "wander_tendency": 0.24,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.26,
+        "frugality": 0.65,
+        "grudge_retention": 0.67,
+        "resilience": 0.58
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:8",
+      "group": "ambient",
+      "index": 8,
+      "id": "8",
+      "name": "周春华",
+      "age": 36,
+      "pronoun": "她",
+      "role_title": "店主 · 瓷字号掌柜",
+      "role": "keeper",
+      "shop_kind": "瓷",
+      "circle": "街头市民",
+      "desire": "有间堆满书的小屋，安安静静做点学问",
+      "secrets": [
+        {
+          "text": "信念：热闹是他们的，我有我的半墙书就够了；最怕：被迫参加闹哄哄的应酬，被人打断思路",
+          "hint": ""
+        }
+      ],
+      "origin": "鲁西南木作之乡",
+      "upbringing": "从小在鲁西南木作之乡长大，后来接手经营了这条街上的瓷字号，在窑口边上摔打过多年，挑瓷器先看釉色和底足，最宝贝店里那几只手工青瓷",
+      "turning_points": [
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        },
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        }
+      ],
+      "imprints": [
+        "study",
+        "quiet_life",
+        "shame",
+        "discipline"
+      ],
+      "base_traits": {
+        "dignity": 0.45,
+        "rule_loyalty": 0.62,
+        "profit_focus": 0.25,
+        "warmth": 0.42
+      },
+      "base_behavior": {
+        "social_initiative": 0.371905554831028,
+        "wander_tendency": 0.327050801515579,
+        "work_ethic": 0.81755243986845,
+        "risk_tolerance": 0.424223154336214,
+        "frugality": 0.450721367299557,
+        "grudge_retention": 0.287649181783199,
+        "resilience": 0.428461186587811
+      },
+      "belief": "热闹是他们的，我有我的半墙书就够了",
+      "fear": "被迫参加闹哄哄的应酬，被人打断思路",
+      "habits_text": "走路爱靠墙根，看到书店旧报亭就迈不动腿。午饭后喜欢眯一刻钟",
+      "speech_style": "轻声细语，偶尔蹦出书里的典故，不太会接客套话。说话时爱带手势比划",
+      "tone_tag": "bookworm_lonely",
+      "life_goal": "有间堆满书的小屋，安安静静做点学问",
+      "behavior": {
+        "social_initiative": 0.05,
+        "wander_tendency": 0.19,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.26,
+        "frugality": 0.49,
+        "grudge_retention": 0.39,
+        "resilience": 0.65
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:9",
+      "group": "ambient",
+      "index": 9,
+      "id": "9",
+      "name": "吴守诚",
+      "age": 37,
+      "pronoun": "他",
+      "role_title": "店主 · 书字号掌柜",
+      "role": "keeper",
+      "shop_kind": "书",
+      "circle": "街头市民",
+      "desire": "抓住一波机会做成一番大事业，证明自己的能力",
+      "secrets": [
+        {
+          "text": "信念：撑死胆大的饿死胆小的，看准了就干；最怕：错过时代风口，一辈子平庸无为",
+          "hint": ""
+        }
+      ],
+      "origin": "滇西茶马古道边的镇子",
+      "upbringing": "从小在滇西茶马古道边的镇子长大，后来接手经营了这条街上的书字号，爱书成痴，攒了半屋子旧书话本，开店一半为生计一半为了每天有同好能聊上几句",
+      "turning_points": [
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        },
+        {
+          "age": 19,
+          "event": "家里突遭变故欠了一笔债，他跟着长辈一点点还了三年才还清",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "greed_lesson",
+        "shame",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.68,
+        "rule_loyalty": 0.42,
+        "profit_focus": 0.7,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.543635998666286,
+        "wander_tendency": 0.447680559158325,
+        "work_ethic": 0.865821190178394,
+        "risk_tolerance": 0.3948138910532,
+        "frugality": 0.391997880339623,
+        "grudge_retention": 0.448010605871677,
+        "resilience": 0.588042192161083
+      },
+      "belief": "撑死胆大的饿死胆小的，看准了就干",
+      "fear": "错过时代风口，一辈子平庸无为",
+      "habits_text": "眼睛总在打量新铺面和人流，包里随时有新点子清单。路过花摊总要停下来看看",
+      "speech_style": "说话快节奏、爱谈机会、格局和风口，精气神十足。讲到得意处会呵呵笑两声",
+      "tone_tag": "bold_entrepreneur",
+      "life_goal": "抓住一波机会做成一番大事业，证明自己的能力",
+      "behavior": {
+        "social_initiative": 0.38,
+        "wander_tendency": 0.45,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.29,
+        "frugality": 0.73,
+        "grudge_retention": 0.71,
+        "resilience": 0.59
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:10",
+      "group": "ambient",
+      "index": 10,
+      "id": "10",
+      "name": "徐玉珍",
+      "age": 45,
+      "pronoun": "她",
+      "role_title": "店主 · 茶字号掌柜",
+      "role": "keeper",
+      "shop_kind": "茶",
+      "circle": "街头市民",
+      "desire": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "secrets": [
+        {
+          "text": "信念：信人一次是情分，吃亏两次就是我自己蠢了；最怕：再次轻信别人，落得人财两空",
+          "hint": ""
+        }
+      ],
+      "origin": "沂蒙山区的果乡",
+      "upbringing": "从小在沂蒙山区的果乡长大，后来接手经营了这条街上的茶字号，从小在茶山长大，会看汤色闻叶底，开店后最享受看客人喝完茶舒展开眉头的样子",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "betrayal",
+        "scarcity",
+        "discipline",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.62,
+        "rule_loyalty": 0.65,
+        "profit_focus": 0.58,
+        "warmth": 0.3
+      },
+      "base_behavior": {
+        "social_initiative": 0.523664180934429,
+        "wander_tendency": 0.243193593025208,
+        "work_ethic": 0.715693973004818,
+        "risk_tolerance": 0.416342909932137,
+        "frugality": 0.518909989893436,
+        "grudge_retention": 0.461806741654873,
+        "resilience": 0.40323893725872
+      },
+      "belief": "信人一次是情分，吃亏两次就是我自己蠢了",
+      "fear": "再次轻信别人，落得人财两空",
+      "habits_text": "借钱借物必立字据，交朋友要看好几个月才交心。喜欢听收音机里的老戏",
+      "speech_style": "客气里带着三分防备，很少把话说满。偶尔会蹦一句家乡老话",
+      "tone_tag": "bearer_hurt",
+      "life_goal": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "behavior": {
+        "social_initiative": 0.54,
+        "wander_tendency": 0.24,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.2,
+        "frugality": 0.74,
+        "grudge_retention": 0.48,
+        "resilience": 0.62
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:11",
+      "group": "ambient",
+      "index": 11,
+      "id": "11",
+      "name": "孙海生",
+      "age": 46,
+      "pronoun": "他",
+      "role_title": "店主 · 布字号掌柜",
+      "role": "keeper",
+      "shop_kind": "布",
+      "circle": "街头市民",
+      "desire": "把当年别人给自己的温暖继续传下去",
+      "secrets": [
+        {
+          "text": "信念：别人在我难的时候拉过我一把，我也要做别人的那把伞；最怕：看见有人为难却帮不上忙",
+          "hint": ""
+        }
+      ],
+      "origin": "皖南徽派老宅聚落",
+      "upbringing": "从小在皖南徽派老宅聚落长大，后来接手经营了这条街上的布字号，家里两代做绸缎布料，手一摸就知道纱支和织法，最怕劣质布坏了自家口碑",
+      "turning_points": [
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        },
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        }
+      ],
+      "imprints": [
+        "forgiveness",
+        "community",
+        "scarcity",
+        "loss"
+      ],
+      "base_traits": {
+        "dignity": 0.35,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.3,
+        "warmth": 0.85
+      },
+      "base_behavior": {
+        "social_initiative": 0.523736913502216,
+        "wander_tendency": 0.304706972241402,
+        "work_ethic": 0.711464304476976,
+        "risk_tolerance": 0.568214956223965,
+        "frugality": 0.539277686774731,
+        "grudge_retention": 0.333963853418827,
+        "resilience": 0.448049671947956
+      },
+      "belief": "别人在我难的时候拉过我一把，我也要做别人的那把伞",
+      "fear": "看见有人为难却帮不上忙",
+      "habits_text": "谁家有事都爱搭把手，常把多余的菜分给隔壁。喜欢听收音机里的老戏",
+      "speech_style": "总是往好处说人，口头禅是‘都不容易，慢慢来’。着急时会重复两遍关键词",
+      "tone_tag": "forgiven_healer",
+      "life_goal": "把当年别人给自己的温暖继续传下去",
+      "behavior": {
+        "social_initiative": 0.74,
+        "wander_tendency": 0.3,
+        "work_ethic": 0.79,
+        "risk_tolerance": 0.43,
+        "frugality": 0.86,
+        "grudge_retention": 0.05,
+        "resilience": 0.66
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:12",
+      "group": "ambient",
+      "index": 12,
+      "id": "12",
+      "name": "胡慧敏",
+      "age": 47,
+      "pronoun": "她",
+      "role_title": "店主 · 药字号掌柜",
+      "role": "keeper",
+      "shop_kind": "药",
+      "circle": "街头市民",
+      "desire": "老街的烟火气和老规矩能一代代留下来",
+      "secrets": [
+        {
+          "text": "信念：街是老的有人情，拆了楼容易，拆不散的是街坊情分；最怕：推土机一响，老味道和熟人全没了",
+          "hint": ""
+        }
+      ],
+      "origin": "苏南纺织村",
+      "upbringing": "从小在苏南纺织村长大，后来接手经营了这条街上的药字号，早年跟着老中医学过配药，知道哪些香料安神祛湿，做街坊生意最重分量足不足",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "craft",
+        "authority",
+        "loss"
+      ],
+      "base_traits": {
+        "dignity": 0.52,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.38,
+        "warmth": 0.68
+      },
+      "base_behavior": {
+        "social_initiative": 0.396579813957214,
+        "wander_tendency": 0.312156569361687,
+        "work_ethic": 0.767574928700924,
+        "risk_tolerance": 0.543475616276264,
+        "frugality": 0.459145239591599,
+        "grudge_retention": 0.385528695881367,
+        "resilience": 0.452975109219551
+      },
+      "belief": "街是老的有人情，拆了楼容易，拆不散的是街坊情分",
+      "fear": "推土机一响，老味道和熟人全没了",
+      "habits_text": "对每条巷子的老故事都如数家珍，喜欢坐在老槐树/梧桐树下看人。早晚爱喝一碗热粥",
+      "speech_style": "一口地道老街腔，三句不离‘早年间这条街啊’。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "old_street_native",
+      "life_goal": "老街的烟火气和老规矩能一代代留下来",
+      "behavior": {
+        "social_initiative": 0.54,
+        "wander_tendency": 0.23,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.58,
+        "frugality": 0.64,
+        "grudge_retention": 0.35,
+        "resilience": 0.48
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:13",
+      "group": "ambient",
+      "index": 13,
+      "id": "13",
+      "name": "朱大年",
+      "age": 48,
+      "pronoun": "他",
+      "role_title": "店主 · 客栈字号掌柜",
+      "role": "keeper",
+      "shop_kind": "客栈",
+      "circle": "街头市民",
+      "desire": "做一份自己真心喜欢又有意思的工作",
+      "secrets": [
+        {
+          "text": "信念：一辈子太短，得干点自己真心喜欢的事；最怕：被长辈安排一辈子按部就班地活",
+          "hint": ""
+        }
+      ],
+      "origin": "赣南脐橙山乡",
+      "upbringing": "从小在赣南脐橙山乡长大，后来接手经营了这条街上的客栈字号，年轻时在外跑过码头招待南来北往的客人，懂得出门在外一碗热汤最暖人心",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "travel",
+        "authority",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.35,
+        "profit_focus": 0.4,
+        "warmth": 0.65
+      },
+      "base_behavior": {
+        "social_initiative": 0.498600740730762,
+        "wander_tendency": 0.366895314455032,
+        "work_ethic": 0.693449415266514,
+        "risk_tolerance": 0.576908010542393,
+        "frugality": 0.43350962460041,
+        "grudge_retention": 0.325820230990648,
+        "resilience": 0.602661244571209
+      },
+      "belief": "一辈子太短，得干点自己真心喜欢的事",
+      "fear": "被长辈安排一辈子按部就班地活",
+      "habits_text": "耳机里总放着歌，手机相册里全是街边设计招牌的照片。午饭后喜欢眯一刻钟",
+      "speech_style": "爱说新鲜词，聊起喜欢的东西眼睛发光停不住。爱用‘不瞒你说’开头",
+      "tone_tag": "dreaming_youth",
+      "life_goal": "做一份自己真心喜欢又有意思的工作",
+      "behavior": {
+        "social_initiative": 0.9,
+        "wander_tendency": 0.55,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.98,
+        "frugality": 0.37,
+        "grudge_retention": 0.13,
+        "resilience": 0.78
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:14",
+      "group": "ambient",
+      "index": 14,
+      "id": "14",
+      "name": "高素娥",
+      "age": 49,
+      "pronoun": "她",
+      "role_title": "店主 · 米字号掌柜",
+      "role": "keeper",
+      "shop_kind": "米",
+      "circle": "街头市民",
+      "desire": "大家都能公平守法地办事，谁也别搞特殊",
+      "secrets": [
+        {
+          "text": "信念：规矩对谁都一样，破一次例就有第二次；最怕：乱套了、开后门的风气毁了规矩",
+          "hint": ""
+        }
+      ],
+      "origin": "湖广水网密布的圩镇",
+      "upbringing": "从小在湖广水网密布的圩镇长大，后来接手经营了这条街上的米字号，家里种过地也收过粮，一摸稻谷就知道今年雨水好不好，新米到店总要自己先煮一锅尝",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "authority",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.88,
+        "profit_focus": 0.3,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.410763446986675,
+        "wander_tendency": 0.239702191352844,
+        "work_ethic": 0.733032085001469,
+        "risk_tolerance": 0.396736401617527,
+        "frugality": 0.460137999653816,
+        "grudge_retention": 0.377470133006573,
+        "resilience": 0.59338491410017
+      },
+      "belief": "规矩对谁都一样，破一次例就有第二次",
+      "fear": "乱套了、开后门的风气毁了规矩",
+      "habits_text": "红灯再急也站着等，票据收据一张不丢收在铁盒里。走路爱数脚下的青石板",
+      "speech_style": "凡事讲依据讲流程，最常说‘得按规定来’。说话时爱带手势比划",
+      "tone_tag": "rule_guardian",
+      "life_goal": "大家都能公平守法地办事，谁也别搞特殊",
+      "behavior": {
+        "social_initiative": 0.23,
+        "wander_tendency": 0.24,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.34,
+        "frugality": 0.5,
+        "grudge_retention": 0.58,
+        "resilience": 0.69
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:15",
+      "group": "ambient",
+      "index": 15,
+      "id": "15",
+      "name": "林文彬",
+      "age": 50,
+      "pronoun": "他",
+      "role_title": "店主 · 瓷字号掌柜",
+      "role": "keeper",
+      "shop_kind": "瓷",
+      "circle": "街头市民",
+      "desire": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "secrets": [
+        {
+          "text": "信念：落叶归根，走得再远也惦记家里那盏灯；最怕：故乡变得面目全非，再也找不到回忆里的家",
+          "hint": ""
+        }
+      ],
+      "origin": "湘赣边界做竹器的小镇",
+      "upbringing": "从小在湘赣边界做竹器的小镇长大，后来接手经营了这条街上的瓷字号，在窑口边上摔打过多年，挑瓷器先看釉色和底足，最宝贝店里那几只手工青瓷",
+      "turning_points": [
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让他明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "loss",
+        "forgiveness",
+        "betrayal",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.5,
+        "profit_focus": 0.48,
+        "warmth": 0.72
+      },
+      "base_behavior": {
+        "social_initiative": 0.456675273180008,
+        "wander_tendency": 0.234080713391304,
+        "work_ethic": 0.729665942490101,
+        "risk_tolerance": 0.465824897885323,
+        "frugality": 0.393725774288178,
+        "grudge_retention": 0.401135486662388,
+        "resilience": 0.554731078445911
+      },
+      "belief": "落叶归根，走得再远也惦记家里那盏灯",
+      "fear": "故乡变得面目全非，再也找不到回忆里的家",
+      "habits_text": "常去小时候常去的老店看一眼，跟老邻居打听近况。午饭后喜欢眯一刻钟",
+      "speech_style": "带着久别重逢的热乎劲，说起旧事眼圈容易软。讲到得意处会呵呵笑两声",
+      "tone_tag": "returning_native",
+      "life_goal": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "behavior": {
+        "social_initiative": 0.34,
+        "wander_tendency": 0.23,
+        "work_ethic": 0.81,
+        "risk_tolerance": 0.33,
+        "frugality": 0.71,
+        "grudge_retention": 0.56,
+        "resilience": 0.62
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:16",
+      "group": "ambient",
+      "index": 16,
+      "id": "16",
+      "name": "何雅琴",
+      "age": 51,
+      "pronoun": "她",
+      "role_title": "常住居民",
+      "role": "visitor",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "凭手艺吃饭，做出让人挑不出错的东西",
+      "secrets": [
+        {
+          "text": "信念：手上的活儿骗不了人，糊弄一回招牌就臭一辈子；最怕：手艺失传，或者被人说活儿糙",
+          "hint": ""
+        }
+      ],
+      "origin": "湘赣边界做竹器的小镇",
+      "upbringing": "出生在湘赣边界做竹器的小镇的普通人，在这座城市打工或做小买卖安家，最大的心愿是凭手艺吃饭，做出让人挑不出错的东西",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "craft",
+        "scarcity",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.6,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.5,
+        "warmth": 0.55
+      },
+      "base_behavior": {
+        "social_initiative": 0.360027392208576,
+        "wander_tendency": 0.552530829310417,
+        "work_ethic": 0.624906922876835,
+        "risk_tolerance": 0.565077650845051,
+        "frugality": 0.365735537409782,
+        "grudge_retention": 0.423161787092686,
+        "resilience": 0.596841894090176
+      },
+      "belief": "手上的活儿骗不了人，糊弄一回招牌就臭一辈子",
+      "fear": "手艺失传，或者被人说活儿糙",
+      "habits_text": "每天早起先把工具摆齐，收工前用旧布擦三遍台面。口袋里总备着一小包纸巾",
+      "speech_style": "说话慢，爱用尺寸、料子、手感打比方。偶尔会蹦一句家乡老话",
+      "tone_tag": "craftsman",
+      "life_goal": "凭手艺吃饭，做出让人挑不出错的东西",
+      "behavior": {
+        "social_initiative": 0.41,
+        "wander_tendency": 0.47,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.37,
+        "frugality": 0.67,
+        "grudge_retention": 0.42,
+        "resilience": 0.74
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:17",
+      "group": "ambient",
+      "index": 17,
+      "id": "17",
+      "name": "郭铁柱",
+      "age": 52,
+      "pronoun": "他",
+      "role_title": "常住居民",
+      "role": "visitor",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "secrets": [
+        {
+          "text": "信念：力气不怕出，就怕付出没有个公道回报；最怕：干了活拿不到工钱，白折腾一年",
+          "hint": ""
+        }
+      ],
+      "origin": "闽南做茶叶的山村",
+      "upbringing": "出生在闽南做茶叶的山村的普通人，在这座城市打工或做小买卖安家，最大的心愿是多攒些钱在老家盖房，让爹娘过上好日子",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让他明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "ambition",
+        "travel",
+        "betrayal"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.62,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.51515920907259,
+        "wander_tendency": 0.472005438506603,
+        "work_ethic": 0.450868318974972,
+        "risk_tolerance": 0.400538783073425,
+        "frugality": 0.501726849973202,
+        "grudge_retention": 0.431249198615551,
+        "resilience": 0.517548643052578
+      },
+      "belief": "力气不怕出，就怕付出没有个公道回报",
+      "fear": "干了活拿不到工钱，白折腾一年",
+      "habits_text": "闲不住，兜里总揣着记账的小本子，走路步子快。口袋里总备着一小包纸巾",
+      "speech_style": "直来直去，先算工钱和时间，混熟了就很实在。着急时会重复两遍关键词",
+      "tone_tag": "migrant_worker",
+      "life_goal": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "behavior": {
+        "social_initiative": 0.6,
+        "wander_tendency": 0.65,
+        "work_ethic": 0.73,
+        "risk_tolerance": 0.62,
+        "frugality": 0.66,
+        "grudge_retention": 0.77,
+        "resilience": 0.46
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:18",
+      "group": "ambient",
+      "index": 18,
+      "id": "18",
+      "name": "马招娣",
+      "age": 53,
+      "pronoun": "她",
+      "role_title": "常住居民",
+      "role": "visitor",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "教过的学生有出息，晚年清清白白受人尊敬",
+      "secrets": [
+        {
+          "text": "信念：人字好写难做，教别人之前自己先得立得住；最怕：晚辈学坏走歪路，世风不讲道理",
+          "hint": ""
+        }
+      ],
+      "origin": "中原种粮大县的小村庄",
+      "upbringing": "出生在中原种粮大县的小村庄的普通人，在这座城市打工或做小买卖安家，最大的心愿是教过的学生有出息，晚年清清白白受人尊敬",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "caregiving",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.58,
+        "rule_loyalty": 0.75,
+        "profit_focus": 0.25,
+        "warmth": 0.62
+      },
+      "base_behavior": {
+        "social_initiative": 0.471746352314949,
+        "wander_tendency": 0.405405376553535,
+        "work_ethic": 0.567346322536469,
+        "risk_tolerance": 0.561374131143093,
+        "frugality": 0.451462349891663,
+        "grudge_retention": 0.331442167162895,
+        "resilience": 0.552635498344898
+      },
+      "belief": "人字好写难做，教别人之前自己先得立得住",
+      "fear": "晚辈学坏走歪路，世风不讲道理",
+      "habits_text": "出门必带折叠小报和保温杯，看人先观察神色。爱把零钱折成整齐的小方块",
+      "speech_style": "温和有条理，爱说‘这个道理其实很简单’。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "retired_teacher",
+      "life_goal": "教过的学生有出息，晚年清清白白受人尊敬",
+      "behavior": {
+        "social_initiative": 0.44,
+        "wander_tendency": 0.41,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.38,
+        "frugality": 0.71,
+        "grudge_retention": 0.33,
+        "resilience": 0.79
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:19",
+      "group": "ambient",
+      "index": 19,
+      "id": "19",
+      "name": "罗春林",
+      "age": 54,
+      "pronoun": "他",
+      "role_title": "常住居民",
+      "role": "visitor",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "secrets": [
+        {
+          "text": "信念：亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖；最怕：赊账收不回来，压一仓库卖不动的货",
+          "hint": ""
+        }
+      ],
+      "origin": "黔南布依族村寨",
+      "upbringing": "出生在黔南布依族村寨的普通人，在这座城市打工或做小买卖安家，最大的心愿是把小店做成街坊离不开的老字号，多赚安稳钱",
+      "turning_points": [
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        },
+        {
+          "age": 29,
+          "event": "在一次街区互助活动里认识了如今的至交好友，见识到众人拾柴的暖",
+          "imprints": [
+            "community"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "greed_lesson",
+        "community"
+      ],
+      "base_traits": {
+        "dignity": 0.48,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.78,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.351052251458168,
+        "wander_tendency": 0.406330179870129,
+        "work_ethic": 0.559443007409573,
+        "risk_tolerance": 0.530917707383633,
+        "frugality": 0.414017657786608,
+        "grudge_retention": 0.438618478477001,
+        "resilience": 0.479442209005356
+      },
+      "belief": "亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖",
+      "fear": "赊账收不回来，压一仓库卖不动的货",
+      "habits_text": "进货货比三家，柜台的零钱永远按面额码整齐。路过花摊总要停下来看看",
+      "speech_style": "嘴巴甜会算账，三句话不离性价比和回头客。爱用‘不瞒你说’开头",
+      "tone_tag": "shrewd_shopkeeper",
+      "life_goal": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "behavior": {
+        "social_initiative": 0.57,
+        "wander_tendency": 0.41,
+        "work_ethic": 0.7,
+        "risk_tolerance": 0.35,
+        "frugality": 0.75,
+        "grudge_retention": 0.26,
+        "resilience": 0.56
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:20",
+      "group": "ambient",
+      "index": 20,
+      "id": "20",
+      "name": "梁巧云",
+      "age": 32,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "街坊邻里和和气气，儿女常回来吃饭",
+      "secrets": [
+        {
+          "text": "信念：远亲不如近邻，哪家灶台冷了我都要去添把柴；最怕：一个人冷冷清清，老邻居们搬走散了",
+          "hint": ""
+        }
+      ],
+      "origin": "赣南脐橙山乡",
+      "upbringing": "祖籍赣南脐橙山乡，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：街坊邻里和和气气，儿女常回来吃饭",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "caregiving",
+        "travel"
+      ],
+      "base_traits": {
+        "dignity": 0.38,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.28,
+        "warmth": 0.82
+      },
+      "base_behavior": {
+        "social_initiative": 0.359644544124603,
+        "wander_tendency": 0.628062028288841,
+        "work_ethic": 0.655569206178188,
+        "risk_tolerance": 0.562557238638401,
+        "frugality": 0.518357618749142,
+        "grudge_retention": 0.447690394818783,
+        "resilience": 0.481970906257629
+      },
+      "belief": "远亲不如近邻，哪家灶台冷了我都要去添把柴",
+      "fear": "一个人冷冷清清，老邻居们搬走散了",
+      "habits_text": "兜里常揣水果糖，见谁都要问一句吃了没。习惯把袖口挽得整整齐齐",
+      "speech_style": "嗓门亮、爱唠家常，三句话就能绕到家长里短。说话时爱带手势比划",
+      "tone_tag": "sociable_granny",
+      "life_goal": "街坊邻里和和气气，儿女常回来吃饭",
+      "behavior": {
+        "social_initiative": 0.83,
+        "wander_tendency": 0.81,
+        "work_ethic": 0.82,
+        "risk_tolerance": 0.72,
+        "frugality": 0.46,
+        "grudge_retention": 0.27,
+        "resilience": 0.7
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:21",
+      "group": "ambient",
+      "index": 21,
+      "id": "21",
+      "name": "宋满仓",
+      "age": 33,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "守住军人的体面，不给人添乱也不受人轻视",
+      "secrets": [
+        {
+          "text": "信念：人可以穷可以累，腰杆子不能弯；最怕：被人看扁、当众下不来台",
+          "hint": ""
+        }
+      ],
+      "origin": "关中平原的古县城",
+      "upbringing": "祖籍关中平原的古县城，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：守住军人的体面，不给人添乱也不受人轻视",
+      "turning_points": [
+        {
+          "age": 29,
+          "event": "在一次街区互助活动里认识了如今的至交好友，见识到众人拾柴的暖",
+          "imprints": [
+            "community"
+          ]
+        },
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "shame",
+        "community",
+        "travel"
+      ],
+      "base_traits": {
+        "dignity": 0.8,
+        "rule_loyalty": 0.82,
+        "profit_focus": 0.25,
+        "warmth": 0.4
+      },
+      "base_behavior": {
+        "social_initiative": 0.495162789523602,
+        "wander_tendency": 0.568986121416092,
+        "work_ethic": 0.651528353989124,
+        "risk_tolerance": 0.589430886805058,
+        "frugality": 0.376944712400436,
+        "grudge_retention": 0.330957525521517,
+        "resilience": 0.542431272566319
+      },
+      "belief": "人可以穷可以累，腰杆子不能弯",
+      "fear": "被人看扁、当众下不来台",
+      "habits_text": "站得笔直，答应的时间一定提前五分钟到。习惯把袖口挽得整整齐齐",
+      "speech_style": "话不多声音沉，最烦虚头巴脑的承诺。讲到得意处会呵呵笑两声",
+      "tone_tag": "proud_veteran",
+      "life_goal": "守住军人的体面，不给人添乱也不受人轻视",
+      "behavior": {
+        "social_initiative": 0.76,
+        "wander_tendency": 0.75,
+        "work_ethic": 0.83,
+        "risk_tolerance": 0.55,
+        "frugality": 0.32,
+        "grudge_retention": 0.35,
+        "resilience": 0.72
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:22",
+      "group": "ambient",
+      "index": 22,
+      "id": "22",
+      "name": "郑金凤",
+      "age": 34,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "secrets": [
+        {
+          "text": "信念：读万卷书不如行万里路，见过的人比读过的书更真；最怕：在一个地方困一辈子，重复同一天的活法",
+          "hint": ""
+        }
+      ],
+      "origin": "湖广水网密布的圩镇",
+      "upbringing": "祖籍湖广水网密布的圩镇，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：看遍各地风土人情，攒够故事以后开个小客栈",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让她明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        }
+      ],
+      "imprints": [
+        "travel",
+        "loss",
+        "discipline",
+        "betrayal"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.38,
+        "profit_focus": 0.42,
+        "warmth": 0.58
+      },
+      "base_behavior": {
+        "social_initiative": 0.434757788479328,
+        "wander_tendency": 0.580595556497574,
+        "work_ethic": 0.501524622738361,
+        "risk_tolerance": 0.576330858767033,
+        "frugality": 0.360046326220036,
+        "grudge_retention": 0.293520500063896,
+        "resilience": 0.521440111100674
+      },
+      "belief": "读万卷书不如行万里路，见过的人比读过的书更真",
+      "fear": "在一个地方困一辈子，重复同一天的活法",
+      "habits_text": "每到一个新地方先看地图和码头/车站，喜欢傍晚在桥边看水。喜欢听收音机里的老戏",
+      "speech_style": "见过世面爱讲故事，偶尔带着外乡口音的俏皮话。偶尔会蹦一句家乡老话",
+      "tone_tag": "wandering_traveler",
+      "life_goal": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "behavior": {
+        "social_initiative": 0.37,
+        "wander_tendency": 0.76,
+        "work_ethic": 0.68,
+        "risk_tolerance": 0.66,
+        "frugality": 0.4,
+        "grudge_retention": 0.71,
+        "resilience": 0.51
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:23",
+      "group": "ambient",
+      "index": 23,
+      "id": "23",
+      "name": "谢继业",
+      "age": 35,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "secrets": [
+        {
+          "text": "信念：大人苦点累点没啥，只要孩子能往前走一步；最怕：孩子生病受委屈，或者为了钱发愁",
+          "hint": ""
+        }
+      ],
+      "origin": "松花江畔的林场小镇",
+      "upbringing": "祖籍松花江畔的林场小镇，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：孩子平平安安有书读，一家人热热乎乎在一起",
+      "turning_points": [
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        },
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "scarcity",
+        "shame",
+        "travel"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.58,
+        "profit_focus": 0.55,
+        "warmth": 0.8
+      },
+      "base_behavior": {
+        "social_initiative": 0.559205566346645,
+        "wander_tendency": 0.674807313680649,
+        "work_ethic": 0.616497333347797,
+        "risk_tolerance": 0.506360027492046,
+        "frugality": 0.362211256325245,
+        "grudge_retention": 0.380290215015411,
+        "resilience": 0.575480066239834
+      },
+      "belief": "大人苦点累点没啥，只要孩子能往前走一步",
+      "fear": "孩子生病受委屈，或者为了钱发愁",
+      "habits_text": "买东西先看给家里老小合不合适，自己舍不得添新衣。爱把零钱折成整齐的小方块",
+      "speech_style": "张口闭口都是孩子冷暖，待人细心又护短。着急时会重复两遍关键词",
+      "tone_tag": "devoted_mother",
+      "life_goal": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "behavior": {
+        "social_initiative": 0.65,
+        "wander_tendency": 0.85,
+        "work_ethic": 0.86,
+        "risk_tolerance": 0.41,
+        "frugality": 0.52,
+        "grudge_retention": 0.58,
+        "resilience": 0.72
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:24",
+      "group": "ambient",
+      "index": 24,
+      "id": "24",
+      "name": "王静姝",
+      "age": 36,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "有间堆满书的小屋，安安静静做点学问",
+      "secrets": [
+        {
+          "text": "信念：热闹是他们的，我有我的半墙书就够了；最怕：被迫参加闹哄哄的应酬，被人打断思路",
+          "hint": ""
+        }
+      ],
+      "origin": "中原种粮大县的小村庄",
+      "upbringing": "祖籍中原种粮大县的小村庄，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：有间堆满书的小屋，安安静静做点学问",
+      "turning_points": [
+        {
+          "age": 24,
+          "event": "最信任的搭档在生意上做了手脚，让她明白了白纸黑字的重要",
+          "imprints": [
+            "betrayal"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "study",
+        "quiet_life",
+        "betrayal",
+        "forgiveness"
+      ],
+      "base_traits": {
+        "dignity": 0.45,
+        "rule_loyalty": 0.62,
+        "profit_focus": 0.25,
+        "warmth": 0.42
+      },
+      "base_behavior": {
+        "social_initiative": 0.529781286418438,
+        "wander_tendency": 0.795547265410423,
+        "work_ethic": 0.496288958191872,
+        "risk_tolerance": 0.558202731907368,
+        "frugality": 0.537219687402248,
+        "grudge_retention": 0.456952241361141,
+        "resilience": 0.48198264837265
+      },
+      "belief": "热闹是他们的，我有我的半墙书就够了",
+      "fear": "被迫参加闹哄哄的应酬，被人打断思路",
+      "habits_text": "走路爱靠墙根，看到书店旧报亭就迈不动腿。喜欢听收音机里的老戏",
+      "speech_style": "轻声细语，偶尔蹦出书里的典故，不太会接客套话。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "bookworm_lonely",
+      "life_goal": "有间堆满书的小屋，安安静静做点学问",
+      "behavior": {
+        "social_initiative": 0.25,
+        "wander_tendency": 0.66,
+        "work_ethic": 0.58,
+        "risk_tolerance": 0.6,
+        "frugality": 0.58,
+        "grudge_retention": 0.38,
+        "resilience": 0.72
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:25",
+      "group": "ambient",
+      "index": 25,
+      "id": "25",
+      "name": "李世安",
+      "age": 37,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "traveler",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "抓住一波机会做成一番大事业，证明自己的能力",
+      "secrets": [
+        {
+          "text": "信念：撑死胆大的饿死胆小的，看准了就干；最怕：错过时代风口，一辈子平庸无为",
+          "hint": ""
+        }
+      ],
+      "origin": "皖南徽派老宅聚落",
+      "upbringing": "祖籍皖南徽派老宅聚落，常年在外奔忙，路过这座城时常来这条老街歇脚补给，心里一直记挂着：抓住一波机会做成一番大事业，证明自己的能力",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        },
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "greed_lesson",
+        "craft",
+        "loss"
+      ],
+      "base_traits": {
+        "dignity": 0.68,
+        "rule_loyalty": 0.42,
+        "profit_focus": 0.7,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.410521142929792,
+        "wander_tendency": 0.790985602736473,
+        "work_ethic": 0.551174166798592,
+        "risk_tolerance": 0.560933041870594,
+        "frugality": 0.509363158643246,
+        "grudge_retention": 0.493030292093754,
+        "resilience": 0.434337452054024
+      },
+      "belief": "撑死胆大的饿死胆小的，看准了就干",
+      "fear": "错过时代风口，一辈子平庸无为",
+      "habits_text": "眼睛总在打量新铺面和人流，包里随时有新点子清单。早晚爱喝一碗热粥",
+      "speech_style": "说话快节奏、爱谈机会、格局和风口，精气神十足。爱用‘不瞒你说’开头",
+      "tone_tag": "bold_entrepreneur",
+      "life_goal": "抓住一波机会做成一番大事业，证明自己的能力",
+      "behavior": {
+        "social_initiative": 0.27,
+        "wander_tendency": 0.71,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.66,
+        "frugality": 0.81,
+        "grudge_retention": 0.69,
+        "resilience": 0.38
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:26",
+      "group": "ambient",
+      "index": 26,
+      "id": "26",
+      "name": "张婉清",
+      "age": 38,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "secrets": [
+        {
+          "text": "信念：信人一次是情分，吃亏两次就是我自己蠢了；最怕：再次轻信别人，落得人财两空",
+          "hint": ""
+        }
+      ],
+      "origin": "沿海侨乡的骑楼街",
+      "upbringing": "祖籍沿海侨乡的骑楼街，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "betrayal",
+        "scarcity",
+        "caregiving",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.62,
+        "rule_loyalty": 0.65,
+        "profit_focus": 0.58,
+        "warmth": 0.3
+      },
+      "base_behavior": {
+        "social_initiative": 0.429833446443081,
+        "wander_tendency": 0.702991265654564,
+        "work_ethic": 0.598532448709011,
+        "risk_tolerance": 0.551146793663502,
+        "frugality": 0.529784186780453,
+        "grudge_retention": 0.422220957577229,
+        "resilience": 0.508586220443249
+      },
+      "belief": "信人一次是情分，吃亏两次就是我自己蠢了",
+      "fear": "再次轻信别人，落得人财两空",
+      "habits_text": "借钱借物必立字据，交朋友要看好几个月才交心。早晚爱喝一碗热粥",
+      "speech_style": "客气里带着三分防备，很少把话说满。说话时爱带手势比划",
+      "tone_tag": "bearer_hurt",
+      "life_goal": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "behavior": {
+        "social_initiative": 0.42,
+        "wander_tendency": 0.7,
+        "work_ethic": 0.94,
+        "risk_tolerance": 0.51,
+        "frugality": 0.75,
+        "grudge_retention": 0.7,
+        "resilience": 0.59
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:27",
+      "group": "ambient",
+      "index": 27,
+      "id": "27",
+      "name": "刘长贵",
+      "age": 39,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "把当年别人给自己的温暖继续传下去",
+      "secrets": [
+        {
+          "text": "信念：别人在我难的时候拉过我一把，我也要做别人的那把伞；最怕：看见有人为难却帮不上忙",
+          "hint": ""
+        }
+      ],
+      "origin": "邻县河畔的渔村",
+      "upbringing": "祖籍邻县河畔的渔村，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：把当年别人给自己的温暖继续传下去",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "forgiveness",
+        "community",
+        "craft"
+      ],
+      "base_traits": {
+        "dignity": 0.35,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.3,
+        "warmth": 0.85
+      },
+      "base_behavior": {
+        "social_initiative": 0.458931420743465,
+        "wander_tendency": 0.624540772140026,
+        "work_ethic": 0.580240349471569,
+        "risk_tolerance": 0.446300137341022,
+        "frugality": 0.361066154241562,
+        "grudge_retention": 0.380268220901489,
+        "resilience": 0.498364582657814
+      },
+      "belief": "别人在我难的时候拉过我一把，我也要做别人的那把伞",
+      "fear": "看见有人为难却帮不上忙",
+      "habits_text": "谁家有事都爱搭把手，常把多余的菜分给隔壁。走路爱数脚下的青石板",
+      "speech_style": "总是往好处说人，口头禅是‘都不容易，慢慢来’。讲到得意处会呵呵笑两声",
+      "tone_tag": "forgiven_healer",
+      "life_goal": "把当年别人给自己的温暖继续传下去",
+      "behavior": {
+        "social_initiative": 0.82,
+        "wander_tendency": 0.54,
+        "work_ethic": 0.8,
+        "risk_tolerance": 0.39,
+        "frugality": 0.44,
+        "grudge_retention": 0.05,
+        "resilience": 0.76
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:28",
+      "group": "ambient",
+      "index": 28,
+      "id": "28",
+      "name": "陈若兰",
+      "age": 40,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "老街的烟火气和老规矩能一代代留下来",
+      "secrets": [
+        {
+          "text": "信念：街是老的有人情，拆了楼容易，拆不散的是街坊情分；最怕：推土机一响，老味道和熟人全没了",
+          "hint": ""
+        }
+      ],
+      "origin": "西北绿洲小县城",
+      "upbringing": "祖籍西北绿洲小县城，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：老街的烟火气和老规矩能一代代留下来",
+      "turning_points": [
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        },
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "craft",
+        "loss",
+        "travel"
+      ],
+      "base_traits": {
+        "dignity": 0.52,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.38,
+        "warmth": 0.68
+      },
+      "base_behavior": {
+        "social_initiative": 0.567744706571102,
+        "wander_tendency": 0.694890070557594,
+        "work_ethic": 0.559347885847092,
+        "risk_tolerance": 0.439341116249561,
+        "frugality": 0.569186850488186,
+        "grudge_retention": 0.422511038482189,
+        "resilience": 0.597107373178005
+      },
+      "belief": "街是老的有人情，拆了楼容易，拆不散的是街坊情分",
+      "fear": "推土机一响，老味道和熟人全没了",
+      "habits_text": "对每条巷子的老故事都如数家珍，喜欢坐在老槐树/梧桐树下看人。午饭后喜欢眯一刻钟",
+      "speech_style": "一口地道老街腔，三句不离‘早年间这条街啊’。偶尔会蹦一句家乡老话",
+      "tone_tag": "old_street_native",
+      "life_goal": "老街的烟火气和老规矩能一代代留下来",
+      "behavior": {
+        "social_initiative": 0.85,
+        "wander_tendency": 0.79,
+        "work_ethic": 0.78,
+        "risk_tolerance": 0.54,
+        "frugality": 0.69,
+        "grudge_retention": 0.38,
+        "resilience": 0.63
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:29",
+      "group": "ambient",
+      "index": 29,
+      "id": "29",
+      "name": "杨瑞丰",
+      "age": 41,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "做一份自己真心喜欢又有意思的工作",
+      "secrets": [
+        {
+          "text": "信念：一辈子太短，得干点自己真心喜欢的事；最怕：被长辈安排一辈子按部就班地活",
+          "hint": ""
+        }
+      ],
+      "origin": "西北绿洲小县城",
+      "upbringing": "祖籍西北绿洲小县城，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：做一份自己真心喜欢又有意思的工作",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "travel",
+        "authority",
+        "discipline"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.35,
+        "profit_focus": 0.4,
+        "warmth": 0.65
+      },
+      "base_behavior": {
+        "social_initiative": 0.356778328120708,
+        "wander_tendency": 0.7826716786623,
+        "work_ethic": 0.512079718708992,
+        "risk_tolerance": 0.3851363915205,
+        "frugality": 0.445249035060406,
+        "grudge_retention": 0.336460010260344,
+        "resilience": 0.558221898972988
+      },
+      "belief": "一辈子太短，得干点自己真心喜欢的事",
+      "fear": "被长辈安排一辈子按部就班地活",
+      "habits_text": "耳机里总放着歌，手机相册里全是街边设计招牌的照片。口袋里总备着一小包纸巾",
+      "speech_style": "爱说新鲜词，聊起喜欢的东西眼睛发光停不住。着急时会重复两遍关键词",
+      "tone_tag": "dreaming_youth",
+      "life_goal": "做一份自己真心喜欢又有意思的工作",
+      "behavior": {
+        "social_initiative": 0.62,
+        "wander_tendency": 0.96,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.77,
+        "frugality": 0.39,
+        "grudge_retention": 0.4,
+        "resilience": 0.66
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:30",
+      "group": "ambient",
+      "index": 30,
+      "id": "30",
+      "name": "黄思瑶",
+      "age": 65,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "大家都能公平守法地办事，谁也别搞特殊",
+      "secrets": [
+        {
+          "text": "信念：规矩对谁都一样，破一次例就有第二次；最怕：乱套了、开后门的风气毁了规矩",
+          "hint": ""
+        }
+      ],
+      "origin": "湖广水网密布的圩镇",
+      "upbringing": "祖籍湖广水网密布的圩镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：大家都能公平守法地办事，谁也别搞特殊",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "caregiving",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.88,
+        "profit_focus": 0.3,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.369299088418484,
+        "wander_tendency": 0.785072911381722,
+        "work_ethic": 0.627190302312374,
+        "risk_tolerance": 0.450488838851452,
+        "frugality": 0.360088205933571,
+        "grudge_retention": 0.395774525702,
+        "resilience": 0.411522783339024
+      },
+      "belief": "规矩对谁都一样，破一次例就有第二次",
+      "fear": "乱套了、开后门的风气毁了规矩",
+      "habits_text": "红灯再急也站着等，票据收据一张不丢收在铁盒里。路过花摊总要停下来看看",
+      "speech_style": "凡事讲依据讲流程，最常说‘得按规定来’。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "rule_guardian",
+      "life_goal": "大家都能公平守法地办事，谁也别搞特殊",
+      "behavior": {
+        "social_initiative": 0.34,
+        "wander_tendency": 0.79,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.27,
+        "frugality": 0.62,
+        "grudge_retention": 0.4,
+        "resilience": 0.65
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:31",
+      "group": "ambient",
+      "index": 31,
+      "id": "31",
+      "name": "赵景行",
+      "age": 66,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "secrets": [
+        {
+          "text": "信念：落叶归根，走得再远也惦记家里那盏灯；最怕：故乡变得面目全非，再也找不到回忆里的家",
+          "hint": ""
+        }
+      ],
+      "origin": "苏南纺织村",
+      "upbringing": "祖籍苏南纺织村，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：回到根所在的地方，和久违的老街坊重新熟络起来",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 30,
+          "event": "最难的时候邻居偷偷塞来一袋米一碗热汤，这份恩情记了一辈子",
+          "imprints": [
+            "forgiveness"
+          ]
+        }
+      ],
+      "imprints": [
+        "loss",
+        "forgiveness",
+        "discipline"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.5,
+        "profit_focus": 0.48,
+        "warmth": 0.72
+      },
+      "base_behavior": {
+        "social_initiative": 0.355857853591442,
+        "wander_tendency": 0.5549284106493,
+        "work_ethic": 0.520971986651421,
+        "risk_tolerance": 0.465636465251446,
+        "frugality": 0.379971153140068,
+        "grudge_retention": 0.330176276266575,
+        "resilience": 0.538394890725613
+      },
+      "belief": "落叶归根，走得再远也惦记家里那盏灯",
+      "fear": "故乡变得面目全非，再也找不到回忆里的家",
+      "habits_text": "常去小时候常去的老店看一眼，跟老邻居打听近况。口袋里总备着一小包纸巾",
+      "speech_style": "带着久别重逢的热乎劲，说起旧事眼圈容易软。爱用‘不瞒你说’开头",
+      "tone_tag": "returning_native",
+      "life_goal": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "behavior": {
+        "social_initiative": 0.36,
+        "wander_tendency": 0.55,
+        "work_ethic": 0.7,
+        "risk_tolerance": 0.39,
+        "frugality": 0.48,
+        "grudge_retention": 0.21,
+        "resilience": 0.77
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:32",
+      "group": "ambient",
+      "index": 32,
+      "id": "32",
+      "name": "周望舒",
+      "age": 21,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "凭手艺吃饭，做出让人挑不出错的东西",
+      "secrets": [
+        {
+          "text": "信念：手上的活儿骗不了人，糊弄一回招牌就臭一辈子；最怕：手艺失传，或者被人说活儿糙",
+          "hint": ""
+        }
+      ],
+      "origin": "江南水乡的古镇老街",
+      "upbringing": "祖籍江南水乡的古镇老街，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：凭手艺吃饭，做出让人挑不出错的东西",
+      "turning_points": [
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        },
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "craft",
+        "scarcity",
+        "loss",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.6,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.5,
+        "warmth": 0.55
+      },
+      "base_behavior": {
+        "social_initiative": 0.51135206669569,
+        "wander_tendency": 0.676776666045189,
+        "work_ethic": 0.611130203306675,
+        "risk_tolerance": 0.480332929193974,
+        "frugality": 0.451882525384426,
+        "grudge_retention": 0.309408527910709,
+        "resilience": 0.48400567471981
+      },
+      "belief": "手上的活儿骗不了人，糊弄一回招牌就臭一辈子",
+      "fear": "手艺失传，或者被人说活儿糙",
+      "habits_text": "每天早起先把工具摆齐，收工前用旧布擦三遍台面。走路爱数脚下的青石板",
+      "speech_style": "说话慢，爱用尺寸、料子、手感打比方。说话时爱带手势比划",
+      "tone_tag": "craftsman",
+      "life_goal": "凭手艺吃饭，做出让人挑不出错的东西",
+      "behavior": {
+        "social_initiative": 0.21,
+        "wander_tendency": 0.6,
+        "work_ethic": 0.91,
+        "risk_tolerance": 0.16,
+        "frugality": 0.85,
+        "grudge_retention": 0.65,
+        "resilience": 0.43
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:33",
+      "group": "ambient",
+      "index": 33,
+      "id": "33",
+      "name": "吴天佑",
+      "age": 22,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "secrets": [
+        {
+          "text": "信念：力气不怕出，就怕付出没有个公道回报；最怕：干了活拿不到工钱，白折腾一年",
+          "hint": ""
+        }
+      ],
+      "origin": "松花江畔的林场小镇",
+      "upbringing": "祖籍松花江畔的林场小镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：多攒些钱在老家盖房，让爹娘过上好日子",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 19,
+          "event": "家里突遭变故欠了一笔债，他跟着长辈一点点还了三年才还清",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "ambition",
+        "discipline"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.62,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.379672569036484,
+        "wander_tendency": 0.55983332157135,
+        "work_ethic": 0.469158905744553,
+        "risk_tolerance": 0.457363221347332,
+        "frugality": 0.448545469939709,
+        "grudge_retention": 0.422544759809971,
+        "resilience": 0.463357634842396
+      },
+      "belief": "力气不怕出，就怕付出没有个公道回报",
+      "fear": "干了活拿不到工钱，白折腾一年",
+      "habits_text": "闲不住，兜里总揣着记账的小本子，走路步子快。午饭后喜欢眯一刻钟",
+      "speech_style": "直来直去，先算工钱和时间，混熟了就很实在。讲到得意处会呵呵笑两声",
+      "tone_tag": "migrant_worker",
+      "life_goal": "多攒些钱在老家盖房，让爹娘过上好日子",
+      "behavior": {
+        "social_initiative": 0.38,
+        "wander_tendency": 0.56,
+        "work_ethic": 0.93,
+        "risk_tolerance": 0.44,
+        "frugality": 0.67,
+        "grudge_retention": 0.48,
+        "resilience": 0.56
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:34",
+      "group": "ambient",
+      "index": 34,
+      "id": "34",
+      "name": "徐知夏",
+      "age": 23,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "教过的学生有出息，晚年清清白白受人尊敬",
+      "secrets": [
+        {
+          "text": "信念：人字好写难做，教别人之前自己先得立得住；最怕：晚辈学坏走歪路，世风不讲道理",
+          "hint": ""
+        }
+      ],
+      "origin": "沂蒙山区的果乡",
+      "upbringing": "祖籍沂蒙山区的果乡，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：教过的学生有出息，晚年清清白白受人尊敬",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "travel",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.58,
+        "rule_loyalty": 0.75,
+        "profit_focus": 0.25,
+        "warmth": 0.62
+      },
+      "base_behavior": {
+        "social_initiative": 0.371385452151299,
+        "wander_tendency": 0.789081085324287,
+        "work_ethic": 0.47438431084156,
+        "risk_tolerance": 0.540038946568966,
+        "frugality": 0.574866174757481,
+        "grudge_retention": 0.453063082993031,
+        "resilience": 0.499520055949688
+      },
+      "belief": "人字好写难做，教别人之前自己先得立得住",
+      "fear": "晚辈学坏走歪路，世风不讲道理",
+      "habits_text": "出门必带折叠小报和保温杯，看人先观察神色。习惯把袖口挽得整整齐齐",
+      "speech_style": "温和有条理，爱说‘这个道理其实很简单’。偶尔会蹦一句家乡老话",
+      "tone_tag": "retired_teacher",
+      "life_goal": "教过的学生有出息，晚年清清白白受人尊敬",
+      "behavior": {
+        "social_initiative": 0.49,
+        "wander_tendency": 0.97,
+        "work_ethic": 0.81,
+        "risk_tolerance": 0.52,
+        "frugality": 0.77,
+        "grudge_retention": 0.45,
+        "resilience": 0.6
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:35",
+      "group": "ambient",
+      "index": 35,
+      "id": "35",
+      "name": "孙承业",
+      "age": 24,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "secrets": [
+        {
+          "text": "信念：亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖；最怕：赊账收不回来，压一仓库卖不动的货",
+          "hint": ""
+        }
+      ],
+      "origin": "胶东半岛的渔港镇",
+      "upbringing": "祖籍胶东半岛的渔港镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：把小店做成街坊离不开的老字号，多赚安稳钱",
+      "turning_points": [
+        {
+          "age": 26,
+          "event": "拜了一位老匠人为师，寒冬腊月练基本功练到满手茧子",
+          "imprints": [
+            "craft"
+          ]
+        },
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "scarcity",
+        "greed_lesson",
+        "craft",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.48,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.78,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.381824140250683,
+        "wander_tendency": 0.720321763157845,
+        "work_ethic": 0.611662785708904,
+        "risk_tolerance": 0.509443718492985,
+        "frugality": 0.545624687373638,
+        "grudge_retention": 0.339628187119961,
+        "resilience": 0.479717090725899
+      },
+      "belief": "亲兄弟明算账，生意做长久靠的是信誉不是一锤子买卖",
+      "fear": "赊账收不回来，压一仓库卖不动的货",
+      "habits_text": "进货货比三家，柜台的零钱永远按面额码整齐。喜欢听收音机里的老戏",
+      "speech_style": "嘴巴甜会算账，三句话不离性价比和回头客。着急时会重复两遍关键词",
+      "tone_tag": "shrewd_shopkeeper",
+      "life_goal": "把小店做成街坊离不开的老字号，多赚安稳钱",
+      "behavior": {
+        "social_initiative": 0.22,
+        "wander_tendency": 0.64,
+        "work_ethic": 0.97,
+        "risk_tolerance": 0.15,
+        "frugality": 0.97,
+        "grudge_retention": 0.54,
+        "resilience": 0.48
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:36",
+      "group": "ambient",
+      "index": 36,
+      "id": "36",
+      "name": "胡听雨",
+      "age": 25,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "街坊邻里和和气气，儿女常回来吃饭",
+      "secrets": [
+        {
+          "text": "信念：远亲不如近邻，哪家灶台冷了我都要去添把柴；最怕：一个人冷冷清清，老邻居们搬走散了",
+          "hint": ""
+        }
+      ],
+      "origin": "湘赣边界做竹器的小镇",
+      "upbringing": "祖籍湘赣边界做竹器的小镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：街坊邻里和和气气，儿女常回来吃饭",
+      "turning_points": [
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        },
+        {
+          "age": 19,
+          "event": "家里突遭变故欠了一笔债，她跟着长辈一点点还了三年才还清",
+          "imprints": [
+            "scarcity"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "caregiving",
+        "discipline",
+        "scarcity"
+      ],
+      "base_traits": {
+        "dignity": 0.38,
+        "rule_loyalty": 0.45,
+        "profit_focus": 0.28,
+        "warmth": 0.82
+      },
+      "base_behavior": {
+        "social_initiative": 0.404317703843117,
+        "wander_tendency": 0.572219986319542,
+        "work_ethic": 0.617882813513279,
+        "risk_tolerance": 0.561857658922672,
+        "frugality": 0.52068293005228,
+        "grudge_retention": 0.328953650891781,
+        "resilience": 0.439775433391333
+      },
+      "belief": "远亲不如近邻，哪家灶台冷了我都要去添把柴",
+      "fear": "一个人冷冷清清，老邻居们搬走散了",
+      "habits_text": "兜里常揣水果糖，见谁都要问一句吃了没。午饭后喜欢眯一刻钟",
+      "speech_style": "嗓门亮、爱唠家常，三句话就能绕到家长里短。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "sociable_granny",
+      "life_goal": "街坊邻里和和气气，儿女常回来吃饭",
+      "behavior": {
+        "social_initiative": 0.67,
+        "wander_tendency": 0.57,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.34,
+        "frugality": 0.74,
+        "grudge_retention": 0.15,
+        "resilience": 0.76
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:37",
+      "group": "ambient",
+      "index": 37,
+      "id": "37",
+      "name": "朱启明",
+      "age": 26,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "守住军人的体面，不给人添乱也不受人轻视",
+      "secrets": [
+        {
+          "text": "信念：人可以穷可以累，腰杆子不能弯；最怕：被人看扁、当众下不来台",
+          "hint": ""
+        }
+      ],
+      "origin": "邻县河畔的渔村",
+      "upbringing": "祖籍邻县河畔的渔村，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：守住军人的体面，不给人添乱也不受人轻视",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "shame",
+        "travel",
+        "loss"
+      ],
+      "base_traits": {
+        "dignity": 0.8,
+        "rule_loyalty": 0.82,
+        "profit_focus": 0.25,
+        "warmth": 0.4
+      },
+      "base_behavior": {
+        "social_initiative": 0.391149491816759,
+        "wander_tendency": 0.665075797438622,
+        "work_ethic": 0.546828906238079,
+        "risk_tolerance": 0.408427413105965,
+        "frugality": 0.531813516318798,
+        "grudge_retention": 0.436563548743725,
+        "resilience": 0.578877113759518
+      },
+      "belief": "人可以穷可以累，腰杆子不能弯",
+      "fear": "被人看扁、当众下不来台",
+      "habits_text": "站得笔直，答应的时间一定提前五分钟到。口袋里总备着一小包纸巾",
+      "speech_style": "话不多声音沉，最烦虚头巴脑的承诺。爱用‘不瞒你说’开头",
+      "tone_tag": "proud_veteran",
+      "life_goal": "守住军人的体面，不给人添乱也不受人轻视",
+      "behavior": {
+        "social_initiative": 0.29,
+        "wander_tendency": 0.85,
+        "work_ethic": 0.73,
+        "risk_tolerance": 0.37,
+        "frugality": 0.57,
+        "grudge_retention": 0.78,
+        "resilience": 0.63
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:38",
+      "group": "ambient",
+      "index": 38,
+      "id": "38",
+      "name": "高书瑶",
+      "age": 27,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "secrets": [
+        {
+          "text": "信念：读万卷书不如行万里路，见过的人比读过的书更真；最怕：在一个地方困一辈子，重复同一天的活法",
+          "hint": ""
+        }
+      ],
+      "origin": "赣南脐橙山乡",
+      "upbringing": "祖籍赣南脐橙山乡，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：看遍各地风土人情，攒够故事以后开个小客栈",
+      "turning_points": [
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "travel",
+        "loss",
+        "shame",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.38,
+        "profit_focus": 0.42,
+        "warmth": 0.58
+      },
+      "base_behavior": {
+        "social_initiative": 0.399112296104431,
+        "wander_tendency": 0.714301500320435,
+        "work_ethic": 0.560520584881306,
+        "risk_tolerance": 0.586614924967289,
+        "frugality": 0.412661331743002,
+        "grudge_retention": 0.292434086203575,
+        "resilience": 0.585838727653027
+      },
+      "belief": "读万卷书不如行万里路，见过的人比读过的书更真",
+      "fear": "在一个地方困一辈子，重复同一天的活法",
+      "habits_text": "每到一个新地方先看地图和码头/车站，喜欢傍晚在桥边看水。走路爱数脚下的青石板",
+      "speech_style": "见过世面爱讲故事，偶尔带着外乡口音的俏皮话。说话时爱带手势比划",
+      "tone_tag": "wandering_traveler",
+      "life_goal": "看遍各地风土人情，攒够故事以后开个小客栈",
+      "behavior": {
+        "social_initiative": 0.36,
+        "wander_tendency": 0.89,
+        "work_ethic": 0.66,
+        "risk_tolerance": 0.73,
+        "frugality": 0.45,
+        "grudge_retention": 0.63,
+        "resilience": 0.54
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:39",
+      "group": "ambient",
+      "index": 39,
+      "id": "39",
+      "name": "林鹤年",
+      "age": 28,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "secrets": [
+        {
+          "text": "信念：大人苦点累点没啥，只要孩子能往前走一步；最怕：孩子生病受委屈，或者为了钱发愁",
+          "hint": ""
+        }
+      ],
+      "origin": "松花江畔的林场小镇",
+      "upbringing": "祖籍松花江畔的林场小镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：孩子平平安安有书读，一家人热热乎乎在一起",
+      "turning_points": [
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        },
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        }
+      ],
+      "imprints": [
+        "caregiving",
+        "scarcity",
+        "authority",
+        "loss"
+      ],
+      "base_traits": {
+        "dignity": 0.42,
+        "rule_loyalty": 0.58,
+        "profit_focus": 0.55,
+        "warmth": 0.8
+      },
+      "base_behavior": {
+        "social_initiative": 0.408761874586344,
+        "wander_tendency": 0.591284628808498,
+        "work_ethic": 0.653425569832325,
+        "risk_tolerance": 0.574741217792034,
+        "frugality": 0.565184368789196,
+        "grudge_retention": 0.491541591584682,
+        "resilience": 0.573368676006794
+      },
+      "belief": "大人苦点累点没啥，只要孩子能往前走一步",
+      "fear": "孩子生病受委屈，或者为了钱发愁",
+      "habits_text": "买东西先看给家里老小合不合适，自己舍不得添新衣。喜欢听收音机里的老戏",
+      "speech_style": "张口闭口都是孩子冷暖，待人细心又护短。讲到得意处会呵呵笑两声",
+      "tone_tag": "devoted_mother",
+      "life_goal": "孩子平平安安有书读，一家人热热乎乎在一起",
+      "behavior": {
+        "social_initiative": 0.38,
+        "wander_tendency": 0.59,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.53,
+        "frugality": 0.89,
+        "grudge_retention": 0.63,
+        "resilience": 0.66
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:40",
+      "group": "ambient",
+      "index": 40,
+      "id": "40",
+      "name": "何锦瑟",
+      "age": 52,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "有间堆满书的小屋，安安静静做点学问",
+      "secrets": [
+        {
+          "text": "信念：热闹是他们的，我有我的半墙书就够了；最怕：被迫参加闹哄哄的应酬，被人打断思路",
+          "hint": ""
+        }
+      ],
+      "origin": "皖南徽派老宅聚落",
+      "upbringing": "祖籍皖南徽派老宅聚落，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：有间堆满书的小屋，安安静静做点学问",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "study",
+        "quiet_life",
+        "travel",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.45,
+        "rule_loyalty": 0.62,
+        "profit_focus": 0.25,
+        "warmth": 0.42
+      },
+      "base_behavior": {
+        "social_initiative": 0.460964594781399,
+        "wander_tendency": 0.655676934719086,
+        "work_ethic": 0.61980624049902,
+        "risk_tolerance": 0.402061234712601,
+        "frugality": 0.382855153679848,
+        "grudge_retention": 0.359627124965191,
+        "resilience": 0.509865537285805
+      },
+      "belief": "热闹是他们的，我有我的半墙书就够了",
+      "fear": "被迫参加闹哄哄的应酬，被人打断思路",
+      "habits_text": "走路爱靠墙根，看到书店旧报亭就迈不动腿。喜欢听收音机里的老戏",
+      "speech_style": "轻声细语，偶尔蹦出书里的典故，不太会接客套话。偶尔会蹦一句家乡老话",
+      "tone_tag": "bookworm_lonely",
+      "life_goal": "有间堆满书的小屋，安安静静做点学问",
+      "behavior": {
+        "social_initiative": 0.42,
+        "wander_tendency": 0.7,
+        "work_ethic": 0.8,
+        "risk_tolerance": 0.7,
+        "frugality": 0.36,
+        "grudge_retention": 0.26,
+        "resilience": 0.63
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:41",
+      "group": "ambient",
+      "index": 41,
+      "id": "41",
+      "name": "郭少峰",
+      "age": 53,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "抓住一波机会做成一番大事业，证明自己的能力",
+      "secrets": [
+        {
+          "text": "信念：撑死胆大的饿死胆小的，看准了就干；最怕：错过时代风口，一辈子平庸无为",
+          "hint": ""
+        }
+      ],
+      "origin": "川北山坳里的赶场镇",
+      "upbringing": "祖籍川北山坳里的赶场镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：抓住一波机会做成一番大事业，证明自己的能力",
+      "turning_points": [
+        {
+          "age": 22,
+          "event": "揣着两百块钱只身去了外省闯荡三年，见过大码头也睡过车站",
+          "imprints": [
+            "travel"
+          ]
+        },
+        {
+          "age": 31,
+          "event": "一次公开失误让他在众人面前丢了面子，至今记得那股难堪的滋味",
+          "imprints": [
+            "shame"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "greed_lesson",
+        "travel",
+        "shame"
+      ],
+      "base_traits": {
+        "dignity": 0.68,
+        "rule_loyalty": 0.42,
+        "profit_focus": 0.7,
+        "warmth": 0.52
+      },
+      "base_behavior": {
+        "social_initiative": 0.507599730789661,
+        "wander_tendency": 0.750658858418465,
+        "work_ethic": 0.478581237792969,
+        "risk_tolerance": 0.503104682564735,
+        "frugality": 0.539609982669353,
+        "grudge_retention": 0.41884070366621,
+        "resilience": 0.536198668181896
+      },
+      "belief": "撑死胆大的饿死胆小的，看准了就干",
+      "fear": "错过时代风口，一辈子平庸无为",
+      "habits_text": "眼睛总在打量新铺面和人流，包里随时有新点子清单。早晚爱喝一碗热粥",
+      "speech_style": "说话快节奏、爱谈机会、格局和风口，精气神十足。着急时会重复两遍关键词",
+      "tone_tag": "bold_entrepreneur",
+      "life_goal": "抓住一波机会做成一番大事业，证明自己的能力",
+      "behavior": {
+        "social_initiative": 0.55,
+        "wander_tendency": 0.93,
+        "work_ethic": 0.74,
+        "risk_tolerance": 0.7,
+        "frugality": 0.6,
+        "grudge_retention": 0.68,
+        "resilience": 0.54
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:42",
+      "group": "ambient",
+      "index": 42,
+      "id": "42",
+      "name": "马青禾",
+      "age": 54,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "secrets": [
+        {
+          "text": "信念：信人一次是情分，吃亏两次就是我自己蠢了；最怕：再次轻信别人，落得人财两空",
+          "hint": ""
+        }
+      ],
+      "origin": "浙南山区种香菇的村子",
+      "upbringing": "祖籍浙南山区种香菇的村子，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "turning_points": [
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "betrayal",
+        "scarcity",
+        "loss",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.62,
+        "rule_loyalty": 0.65,
+        "profit_focus": 0.58,
+        "warmth": 0.3
+      },
+      "base_behavior": {
+        "social_initiative": 0.441342604160309,
+        "wander_tendency": 0.693863991498947,
+        "work_ethic": 0.480992044508457,
+        "risk_tolerance": 0.597093361914158,
+        "frugality": 0.535299777090549,
+        "grudge_retention": 0.460315984785557,
+        "resilience": 0.450754538178444
+      },
+      "belief": "信人一次是情分，吃亏两次就是我自己蠢了",
+      "fear": "再次轻信别人，落得人财两空",
+      "habits_text": "借钱借物必立字据，交朋友要看好几个月才交心。早晚爱喝一碗热粥",
+      "speech_style": "客气里带着三分防备，很少把话说满。句尾爱带一句‘你说是不是这个理’",
+      "tone_tag": "bearer_hurt",
+      "life_goal": "靠清清楚楚的规矩过日子，不再吃哑巴亏",
+      "behavior": {
+        "social_initiative": 0.24,
+        "wander_tendency": 0.69,
+        "work_ethic": 0.66,
+        "risk_tolerance": 0.56,
+        "frugality": 0.86,
+        "grudge_retention": 0.88,
+        "resilience": 0.34
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:43",
+      "group": "ambient",
+      "index": 43,
+      "id": "43",
+      "name": "罗远舟",
+      "age": 55,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "把当年别人给自己的温暖继续传下去",
+      "secrets": [
+        {
+          "text": "信念：别人在我难的时候拉过我一把，我也要做别人的那把伞；最怕：看见有人为难却帮不上忙",
+          "hint": ""
+        }
+      ],
+      "origin": "鄂西清江边的集镇",
+      "upbringing": "祖籍鄂西清江边的集镇，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：把当年别人给自己的温暖继续传下去",
+      "turning_points": [
+        {
+          "age": 35,
+          "event": "父亲去世后独自撑起家，一夜之间觉得自己成了家里的顶梁柱",
+          "imprints": [
+            "loss"
+          ]
+        },
+        {
+          "age": 27,
+          "event": "父母生病卧床，他衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        }
+      ],
+      "imprints": [
+        "forgiveness",
+        "community",
+        "loss",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.35,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.3,
+        "warmth": 0.85
+      },
+      "base_behavior": {
+        "social_initiative": 0.560342241823673,
+        "wander_tendency": 0.787572819590569,
+        "work_ethic": 0.577698807418346,
+        "risk_tolerance": 0.486495721638203,
+        "frugality": 0.49964988142252,
+        "grudge_retention": 0.367091138958931,
+        "resilience": 0.445097576826811
+      },
+      "belief": "别人在我难的时候拉过我一把，我也要做别人的那把伞",
+      "fear": "看见有人为难却帮不上忙",
+      "habits_text": "谁家有事都爱搭把手，常把多余的菜分给隔壁。路过花摊总要停下来看看",
+      "speech_style": "总是往好处说人，口头禅是‘都不容易，慢慢来’。爱用‘不瞒你说’开头",
+      "tone_tag": "forgiven_healer",
+      "life_goal": "把当年别人给自己的温暖继续传下去",
+      "behavior": {
+        "social_initiative": 0.83,
+        "wander_tendency": 0.79,
+        "work_ethic": 0.74,
+        "risk_tolerance": 0.49,
+        "frugality": 0.6,
+        "grudge_retention": 0.07,
+        "resilience": 0.8
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:44",
+      "group": "ambient",
+      "index": 44,
+      "id": "44",
+      "name": "梁南絮",
+      "age": 56,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "老街的烟火气和老规矩能一代代留下来",
+      "secrets": [
+        {
+          "text": "信念：街是老的有人情，拆了楼容易，拆不散的是街坊情分；最怕：推土机一响，老味道和熟人全没了",
+          "hint": ""
+        }
+      ],
+      "origin": "山城一步一坎的石板巷",
+      "upbringing": "祖籍山城一步一坎的石板巷，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：老街的烟火气和老规矩能一代代留下来",
+      "turning_points": [
+        {
+          "age": 27,
+          "event": "父母生病卧床，她衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "community",
+        "craft",
+        "caregiving",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.52,
+        "rule_loyalty": 0.55,
+        "profit_focus": 0.38,
+        "warmth": 0.68
+      },
+      "base_behavior": {
+        "social_initiative": 0.350864124298096,
+        "wander_tendency": 0.565382558703423,
+        "work_ethic": 0.558056573569775,
+        "risk_tolerance": 0.404590736627579,
+        "frugality": 0.384772337079048,
+        "grudge_retention": 0.408083123266697,
+        "resilience": 0.57850656658411
+      },
+      "belief": "街是老的有人情，拆了楼容易，拆不散的是街坊情分",
+      "fear": "推土机一响，老味道和熟人全没了",
+      "habits_text": "对每条巷子的老故事都如数家珍，喜欢坐在老槐树/梧桐树下看人。口袋里总备着一小包纸巾",
+      "speech_style": "一口地道老街腔，三句不离‘早年间这条街啊’。说话时爱带手势比划",
+      "tone_tag": "old_street_native",
+      "life_goal": "老街的烟火气和老规矩能一代代留下来",
+      "behavior": {
+        "social_initiative": 0.68,
+        "wander_tendency": 0.49,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.44,
+        "frugality": 0.46,
+        "grudge_retention": 0.23,
+        "resilience": 0.8
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:45",
+      "group": "ambient",
+      "index": 45,
+      "id": "45",
+      "name": "宋立群",
+      "age": 57,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "做一份自己真心喜欢又有意思的工作",
+      "secrets": [
+        {
+          "text": "信念：一辈子太短，得干点自己真心喜欢的事；最怕：被长辈安排一辈子按部就班地活",
+          "hint": ""
+        }
+      ],
+      "origin": "闽南做茶叶的山村",
+      "upbringing": "祖籍闽南做茶叶的山村，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：做一份自己真心喜欢又有意思的工作",
+      "turning_points": [
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        },
+        {
+          "age": 21,
+          "event": "年轻时参过军，严格的作息和纪律刻进了骨子里",
+          "imprints": [
+            "discipline"
+          ]
+        }
+      ],
+      "imprints": [
+        "ambition",
+        "travel",
+        "scarcity",
+        "discipline"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.35,
+        "profit_focus": 0.4,
+        "warmth": 0.65
+      },
+      "base_behavior": {
+        "social_initiative": 0.425517652928829,
+        "wander_tendency": 0.69064475953579,
+        "work_ethic": 0.572050343453884,
+        "risk_tolerance": 0.460389058589935,
+        "frugality": 0.535973220169544,
+        "grudge_retention": 0.337904491573572,
+        "resilience": 0.509773135185242
+      },
+      "belief": "一辈子太短，得干点自己真心喜欢的事",
+      "fear": "被长辈安排一辈子按部就班地活",
+      "habits_text": "耳机里总放着歌，手机相册里全是街边设计招牌的照片。走路爱数脚下的青石板",
+      "speech_style": "爱说新鲜词，聊起喜欢的东西眼睛发光停不住。讲到得意处会呵呵笑两声",
+      "tone_tag": "dreaming_youth",
+      "life_goal": "做一份自己真心喜欢又有意思的工作",
+      "behavior": {
+        "social_initiative": 0.63,
+        "wander_tendency": 0.87,
+        "work_ethic": 0.98,
+        "risk_tolerance": 0.6,
+        "frugality": 0.7,
+        "grudge_retention": 0.4,
+        "resilience": 0.61
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:46",
+      "group": "ambient",
+      "index": 46,
+      "id": "46",
+      "name": "郑令仪",
+      "age": 58,
+      "pronoun": "她",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "大家都能公平守法地办事，谁也别搞特殊",
+      "secrets": [
+        {
+          "text": "信念：规矩对谁都一样，破一次例就有第二次；最怕：乱套了、开后门的风气毁了规矩",
+          "hint": ""
+        }
+      ],
+      "origin": "沿海侨乡的骑楼街",
+      "upbringing": "祖籍沿海侨乡的骑楼街，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：大家都能公平守法地办事，谁也别搞特殊",
+      "turning_points": [
+        {
+          "age": 19,
+          "event": "家里突遭变故欠了一笔债，她跟着长辈一点点还了三年才还清",
+          "imprints": [
+            "scarcity"
+          ]
+        },
+        {
+          "age": 33,
+          "event": "带队做成过一个大项目拿了表彰，从此相信自己能拍板干成事",
+          "imprints": [
+            "authority"
+          ]
+        }
+      ],
+      "imprints": [
+        "discipline",
+        "study",
+        "scarcity",
+        "authority"
+      ],
+      "base_traits": {
+        "dignity": 0.55,
+        "rule_loyalty": 0.88,
+        "profit_focus": 0.3,
+        "warmth": 0.45
+      },
+      "base_behavior": {
+        "social_initiative": 0.45716707110405,
+        "wander_tendency": 0.693857867121697,
+        "work_ethic": 0.532943922281265,
+        "risk_tolerance": 0.424695934653282,
+        "frugality": 0.479414253532887,
+        "grudge_retention": 0.407812249958515,
+        "resilience": 0.559560872614384
+      },
+      "belief": "规矩对谁都一样，破一次例就有第二次",
+      "fear": "乱套了、开后门的风气毁了规矩",
+      "habits_text": "红灯再急也站着等，票据收据一张不丢收在铁盒里。早晚爱喝一碗热粥",
+      "speech_style": "凡事讲依据讲流程，最常说‘得按规定来’。偶尔会蹦一句家乡老话",
+      "tone_tag": "rule_guardian",
+      "life_goal": "大家都能公平守法地办事，谁也别搞特殊",
+      "behavior": {
+        "social_initiative": 0.44,
+        "wander_tendency": 0.69,
+        "work_ethic": 0.97,
+        "risk_tolerance": 0.34,
+        "frugality": 0.74,
+        "grudge_retention": 0.41,
+        "resilience": 0.66
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    },
+    {
+      "key": "ambient:47",
+      "group": "ambient",
+      "index": 47,
+      "id": "47",
+      "name": "谢兴邦",
+      "age": 59,
+      "pronoun": "他",
+      "role_title": "来往行旅",
+      "role": "flow",
+      "shop_kind": "",
+      "circle": "街头市民",
+      "desire": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "secrets": [
+        {
+          "text": "信念：落叶归根，走得再远也惦记家里那盏灯；最怕：故乡变得面目全非，再也找不到回忆里的家",
+          "hint": ""
+        }
+      ],
+      "origin": "沂蒙山区的果乡",
+      "upbringing": "祖籍沂蒙山区的果乡，作为流动往来于城门与商街的行旅，风餐露宿练就了一身处世本事，他的念想是：回到根所在的地方，和久违的老街坊重新熟络起来",
+      "turning_points": [
+        {
+          "age": 28,
+          "event": "第一次做生意赔光本钱，睡过仓库地板后才学会先看风险再谈野心",
+          "imprints": [
+            "scarcity"
+          ]
+        },
+        {
+          "age": 27,
+          "event": "父母生病卧床，他衣不解带照顾了半年，从此懂得亲情的分量",
+          "imprints": [
+            "caregiving"
+          ]
+        }
+      ],
+      "imprints": [
+        "loss",
+        "forgiveness",
+        "scarcity",
+        "caregiving"
+      ],
+      "base_traits": {
+        "dignity": 0.5,
+        "rule_loyalty": 0.5,
+        "profit_focus": 0.48,
+        "warmth": 0.72
+      },
+      "base_behavior": {
+        "social_initiative": 0.462589454650879,
+        "wander_tendency": 0.590593907833099,
+        "work_ethic": 0.519753779470921,
+        "risk_tolerance": 0.488717626333237,
+        "frugality": 0.537548407018185,
+        "grudge_retention": 0.29401544213295,
+        "resilience": 0.440506149083376
+      },
+      "belief": "落叶归根，走得再远也惦记家里那盏灯",
+      "fear": "故乡变得面目全非，再也找不到回忆里的家",
+      "habits_text": "常去小时候常去的老店看一眼，跟老邻居打听近况。走路爱数脚下的青石板",
+      "speech_style": "带着久别重逢的热乎劲，说起旧事眼圈容易软。着急时会重复两遍关键词",
+      "tone_tag": "returning_native",
+      "life_goal": "回到根所在的地方，和久违的老街坊重新熟络起来",
+      "behavior": {
+        "social_initiative": 0.51,
+        "wander_tendency": 0.59,
+        "work_ethic": 0.76,
+        "risk_tolerance": 0.35,
+        "frugality": 0.86,
+        "grudge_retention": 0.17,
+        "resilience": 0.71
+      },
+      "min_chars": 50000,
+      "plan_chars": 58000,
+      "chapter_target": 5600
+    }
+  ]
+}

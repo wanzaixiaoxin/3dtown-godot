@@ -44,6 +44,10 @@ func scenario_spec() -> Dictionary:
 - `desire`：`{"text": "他最操心什么", "tag": "sun"}`。
 - `secrets`：数组，每项 `{"id": "...", "text": "真实隐情", "hint": "未揭穿前的蛛丝马迹提示"}`。
 - 可选：`floor`、`area_share`（面积权重，>0）、`age`、`stress`、`pressure_threshold`、`stance`（-100~100，≥20 记赞成）、`public_concern`、`affinity`、`trust`、`relations`（`{other_id: {"affinity": 30.0, "closeness": 0.5}}`）、`custom_tags`。
+- **性格推导与传记正文分离**：
+  - 性格推导用 `biography` 结构化字段（`origin, upbringing, belief, fear, habits_text, speech_style, tone_tag`、≥2 条 `turning_points`、≥2 个合法 `imprints`（`scarcity, betrayal, caregiving, discipline, travel, study, craft, shame, community, ambition, loss, forgiveness, authority, quiet_life, greed_lesson`）、`base_traits`）。提供后推导覆盖 `traits` 并生成 7 键 `behavior_params`；不填则 `ActorState` 自动从 `biographies/rules/character_bibles.json` 读取 `BioLibrary.base_bio_for_key`。
+  - **传记正文禁止写进 `.gd` 代码、禁止用代码模板拼传记**：正文全部是 `biographies/` 下的独立 `.md` 文件，运行时由 `society/biography/bio_library.gd`（`BioLibrary.get_book(key)`）读取；尚无正式传记章节落盘时只显示中性的离线排队状态卡（`source=pending`），绝不回退代码生成的传记文本。
+  - **新增具名角色完整接入传记流程**：在 `biographies/rules/character_bibles.json` 的 `characters` 中补一条该角色的圣经（含 `key="named:<id>"`、`min_chars=200000`、`plan_chars`、`chapter_target`、`pronoun` 与基础字段（origin/upbringing/turning_points/base_traits/base_behavior/imprints/belief/fear/habits_text/speech_style/tone_tag/life_goal 等）），然后运行 `./bio.bat --only <id> --workers 1` 由大模型离线生成大纲与逐章正文；写作规则与提示词在 `biographies/rules/writing_rules.md` 与 `biographies/prompts/`，可直接修改后用 `bio.bat` 执行（`--verify` 严格验收 ≥20 万字）。
 
 **政策动作 Schema（`scenario_spec.actions` 每项）**
 - `id`、`label`、`desc`、`handler`（字符串）、`scenario_id`（填本情景 id）。

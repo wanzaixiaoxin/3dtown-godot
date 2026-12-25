@@ -1,0 +1,34 @@
+{
+  "key": "ambient:14",
+  "anchor_traits": {
+    "dignity": 0.55,
+    "rule_loyalty": 0.88,
+    "profit_focus": 0.3,
+    "warmth": 0.45
+  },
+  "anchor_behavior": {
+    "social_initiative": 0.41,
+    "wander_tendency": 0.24,
+    "work_ethic": 0.73,
+    "risk_tolerance": 0.4,
+    "frugality": 0.46,
+    "grudge_retention": 0.38,
+    "resilience": 0.59
+  },
+  "invariants": [
+    "保留其核心信念：规矩对谁都一样，破一次例就有第二次",
+    "说话口吻与习惯不变：凡事讲依据讲流程，最常说‘得按规定来’。说话时爱带手势比划"
+  ],
+  "tone_tiers": {
+    "guarded": [
+      "凡事讲依据讲流程，最常说‘得按规定来’。说话时爱。"
+    ],
+    "softening": [
+      "凡事讲依据讲流程，最常说‘得按规定来’。说话时爱。"
+    ],
+    "familiar": [
+      "凡事讲依据讲流程，最常说‘得按规定来’。说话时爱。"
+    ]
+  },
+  "core_knots": []
+}

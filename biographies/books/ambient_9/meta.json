@@ -1,0 +1,39 @@
+{
+  "key": "ambient:9",
+  "group": "ambient",
+  "id": "9",
+  "index": 9,
+  "name": "吴守诚",
+  "book_title": "风过书页：吴守诚的前半生",
+  "target_min_chars": 50000,
+  "total_chars": 56397,
+  "planned_chapters": 11,
+  "done_chapters": 3,
+  "complete": true,
+  "session_id": "session_a8bbfd5d-2dcd-42cf-898d-80296d3921e1",
+  "session_chars": 56397,
+  "chapters": [
+    {
+      "no": 1,
+      "title": "马帮道旁的童年",
+      "summary": "1989年吴守诚生于滇西茶马古道边的马镇，父亲吴长根赶马帮，母亲沈桂芝守杂货铺。马锅头马老三教他识货算账，他偷拆旧书摊连环画闯祸又拼死护书，第一次明白书能换钱也能藏住人心。",
+      "file": "biography.md",
+      "chars": 19829
+    },
+    {
+      "no": 2,
+      "title": "柜台后面的少年",
+      "summary": "2000年起吴守诚在镇里老书店给陈守拙当学徒，学修补、辨版本和讨价还价，却因替人担保亏掉压岁钱。2007年他随表哥去省城倒卖紧俏货，见过繁华也见过泡沫，立下不甘平庸的心气。",
+      "file": "biography.md",
+      "chars": 22105
+    },
+    {
+      "no": 3,
+      "title": "十九岁的欠条",
+      "summary": "2008年吴家突遭变故：父亲赶马帮翻车受伤、货款又被骗，家里欠下八万六千元债。十九岁的吴守诚辍学接账，在债主周有福上门拍桌时咬牙按下手印，跟着长辈立下三年还清的字据。",
+      "file": "biography.md",
+      "chars": 14463
+    }
+  ],
+  "updated_at": "2026-12-25 10:46:20"
+}

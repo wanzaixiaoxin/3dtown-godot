@@ -61,6 +61,7 @@ func _ready() -> void:
 	Society.connect("state_changed", Callable(self, "_on_state_changed"))
 	Society.connect("meeting_changed", Callable(self, "_on_meeting_changed"))
 	Society.connect("talk_requested", Callable(self, "_on_talk_requested"))
+	Society.connect("ambient_talk_requested", Callable(self, "_on_ambient_talk_requested"))
 	_on_state_changed()
 
 
@@ -820,3 +821,8 @@ func teleport_player_near_actor(actor_id: String, player: CharacterBody3D) -> bo
 func _on_talk_requested(actor_id: String) -> void:
 	if ui_layer != null and ui_layer.has_method("open_talk"):
 		ui_layer.call("open_talk", actor_id)
+
+
+func _on_ambient_talk_requested(citizen_index: int) -> void:
+	if ui_layer != null and ui_layer.has_method("open_citizen"):
+		ui_layer.call("open_citizen", citizen_index)

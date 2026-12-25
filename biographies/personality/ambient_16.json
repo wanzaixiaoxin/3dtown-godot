@@ -1,0 +1,34 @@
+{
+  "key": "ambient:16",
+  "anchor_traits": {
+    "dignity": 0.6,
+    "rule_loyalty": 0.55,
+    "profit_focus": 0.5,
+    "warmth": 0.55
+  },
+  "anchor_behavior": {
+    "social_initiative": 0.36,
+    "wander_tendency": 0.55,
+    "work_ethic": 0.62,
+    "risk_tolerance": 0.57,
+    "frugality": 0.37,
+    "grudge_retention": 0.42,
+    "resilience": 0.6
+  },
+  "invariants": [
+    "保留其核心信念：手上的活儿骗不了人，糊弄一回招牌就臭一辈子",
+    "说话口吻与习惯不变：说话慢，爱用尺寸、料子、手感打比方。偶尔会蹦一句家乡老话"
+  ],
+  "tone_tiers": {
+    "guarded": [
+      "说话慢，爱用尺寸、料子、手感打比方。偶尔会蹦一句。"
+    ],
+    "softening": [
+      "说话慢，爱用尺寸、料子、手感打比方。偶尔会蹦一句。"
+    ],
+    "familiar": [
+      "说话慢，爱用尺寸、料子、手感打比方。偶尔会蹦一句。"
+    ]
+  },
+  "core_knots": []
+}

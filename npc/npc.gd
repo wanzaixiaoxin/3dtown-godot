@@ -9,6 +9,9 @@ extends Node3D
 
 const _STYLE = preload("res://npc/human_style.gd")
 const _ANIMAL = preload("res://npc/animal_style.gd")
+const BIO_ENGINE = preload("res://society/biography/bio_engine.gd")
+const BIO_LIBRARY = preload("res://society/biography/bio_library.gd")
+const ACTOR_STATE = preload("res://society/characters/actor_state.gd")
 
 @onready var _real_humans: Node3D = $RealHumans
 @onready var _real_animals: Node3D = $RealAnimals
@@ -430,6 +433,7 @@ func _add_human(role: String, index: int, speed: float) -> Dictionary:
 		"gate": false,
 		"sit_lift": 0.0,
 	}
+	_attach_biography(h)
 	_humans.append(h)
 	return h
 
@@ -444,6 +448,7 @@ func _build_humans() -> void:
 			var h: Dictionary = _add_human("keeper", i, Config.NPC_SPEED * 0.8)
 			var shop_idx: int = keeper_shops[i] if i < keeper_shops.size() else -1
 			h["shop"] = shop_idx
+			_attach_biography(h)
 			if shop_idx >= 0:
 				var shop: Dictionary = _shops[shop_idx]
 				var side: float = float(shop["side"])
@@ -482,6 +487,286 @@ func _build_humans() -> void:
 		else:
 			_enter_route(hf, index)
 			hf["active"] = false
+
+
+# ---------------------------------------------------------------------------
+# 人物小传：为每一位街头居民/店主挂载独立小传，行为权重、步速与交谈时长全部由此推导
+# ---------------------------------------------------------------------------
+func _shop_kind_of(h: Dictionary) -> String:
+	var si: int = int(h.get("shop", -1))
+	if str(h.get("role", "")) == "keeper" and si >= 0 and si < _shops.size():
+		return str(Config.SHOP_TYPES[int(_shops[si]["type"]) % Config.SHOP_TYPES.size()])
+	return ""
+
+
+func _attach_biography(h: Dictionary) -> void:
+	var idx: int = int(h.get("id", 0))
+	var role: String = str(h.get("role", "visitor"))
+	var bio: Dictionary = BIO_LIBRARY.base_bio_for_key("ambient:%d" % idx)
+	var der: Dictionary = BIO_ENGINE.derive_from_biography(bio)
+	h["bio"] = bio
+	h["bio_basis"] = (der["basis"] as Array).duplicate()
+	h["bio_traits"] = (der["traits"] as Dictionary).duplicate()
+	h["behavior"] = (der["behavior"] as Dictionary).duplicate()
+	# 人格画像卡（如已离线生成）融合 35% 传记评估值作为锚点，之后漂移只存 drift 字段不改锚点
+	var pcard: Dictionary = BIO_LIBRARY.personality_card("ambient:%d" % idx)
+	var pc_b: Dictionary = (pcard.get("anchor_behavior", {}) as Dictionary) if pcard.get("anchor_behavior", {}) is Dictionary else {}
+	var pc_t: Dictionary = (pcard.get("anchor_traits", {}) as Dictionary) if pcard.get("anchor_traits", {}) is Dictionary else {}
+	for bk in (h["behavior"] as Dictionary).keys():
+		if pc_b.has(bk):
+			h["behavior"][bk] = clampf(snappedf(float(h["behavior"][bk]) * 0.65 + float(pc_b[bk]) * 0.35, 0.01), 0.05, 0.98)
+	for tk in (h["bio_traits"] as Dictionary).keys():
+		if pc_t.has(tk):
+			h["bio_traits"][tk] = clampf(snappedf(float(h["bio_traits"][tk]) * 0.65 + float(pc_t[tk]) * 0.35, 0.01), 0.05, 0.98)
+	h["traits"] = (h["bio_traits"] as Dictionary).duplicate(true)
+	h["behavior_params"] = (h["behavior"] as Dictionary).duplicate(true)
+	ACTOR_STATE.ensure_drift_fields(h)
+	h["behavior_weights"] = BIO_ENGINE.derive_decision_weights(h["behavior"] as Dictionary)
+	h["bio_name"] = str(BIO_LIBRARY.bible_for_key("ambient:%d" % idx).get("name", "市民%d" % idx))
+	h["bio_tone"] = str(bio["tone_tag"])
+	if not h.has("citizen_affinity"):
+		h["citizen_affinity"] = 18.0
+		h["met_count"] = 0
+		h["tea_day"] = -1
+		h["listen_day"] = -1
+		h["story_told"] = false
+		h["citizen_memories"] = []
+
+
+func _pace_bias(h: Dictionary) -> float:
+	var b: Dictionary = h.get("behavior", {})
+	return clampf(0.86 + 0.26 * float(b.get("wander_tendency", 0.5)), 0.88, 1.18)
+
+
+func _behavior_summary_text(b: Dictionary) -> String:
+	var soc_s: String = "外向爱攀谈" if float(b.get("social_initiative", 0.5)) >= 0.55 else ("内敛慢热" if float(b.get("social_initiative", 0.5)) <= 0.38 else "待人适中")
+	var wn_s: String = "爱走动" if float(b.get("wander_tendency", 0.5)) >= 0.58 else ("喜静坐少走动" if float(b.get("wander_tendency", 0.5)) <= 0.38 else "动静适中")
+	var gr_s: String = "记仇记恩长久" if float(b.get("grudge_retention", 0.4)) >= 0.6 else ("宽厚易释怀" if float(b.get("grudge_retention", 0.4)) <= 0.25 else "恩怨有度")
+	var fr_s: String = "精打细算" if float(b.get("frugality", 0.45)) >= 0.65 else ("舍得投入" if float(b.get("frugality", 0.45)) <= 0.32 else "量入为出")
+	return soc_s + " · " + wn_s + " · " + gr_s + " · " + fr_s
+
+
+func citizen_doing_text(h: Dictionary) -> String:
+	match str(h.get("state", "")):
+		"stroll": return "在街上散步闲逛"
+		"walk": return "正赶路进城/过街"
+		"to_shop": return "正走去店铺看看货"
+		"browse": return "正在橱窗前挑选东西"
+		"to_bench": return "正走去长椅歇脚"
+		"sit": return "坐在长椅上歇脚晒太阳"
+		"to_chat": return "正迎上去找熟人搭话"
+		"chat": return "正和街坊站着聊天"
+		"greet": return "正驻足看街景与橱窗"
+		"tend": return "正在柜台后照看生意"
+		"hail": return "正在店门口吆喝招呼客人"
+		"arrange": return "正在店里整理货品"
+		"leave": return "逛得差不多了，正往城外赶路"
+	return "在街上慢悠悠走着"
+
+
+func _ambient_index(idx: int) -> int:
+	for i in range(_humans.size()):
+		if int(_humans[i]["id"]) == idx:
+			return i
+	return -1
+
+
+func get_citizen_count() -> int:
+	return _humans.size()
+
+
+func get_citizen_ids() -> Array:
+	var out: Array = []
+	for h in _humans:
+		out.append(int(h["id"]))
+	return out
+
+
+func get_citizen_brief(index: int) -> Dictionary:
+	var ii: int = _ambient_index(index)
+	if ii < 0:
+		return {}
+	var h: Dictionary = _humans[ii]
+	var p: Vector2 = h["pos"]
+	var bk: Dictionary = BIO_LIBRARY.get_book("ambient:%d" % index)
+	return {
+		"index": index, "name": str(h["bio_name"]), "role": str(h["role"]),
+		"pos": Vector3(p.x, Config.GROUND_Y, p.y), "active": bool(h["active"]),
+		"doing": citizen_doing_text(h), "bio_preview": str(bk["preview"]),
+		"bio_total_chars": int(bk["total_chars"]), "bio_complete": bool(bk["complete"]),
+		"bio_source": str(bk["source"]), "bio_min_chars": int(bk["min_chars"]),
+		"behavior_summary": _behavior_summary_text(h.get("behavior", {})),
+		"behavior": (h.get("behavior", {}) as Dictionary).duplicate(),
+		"bio": h["bio"],
+		"bio_basis": (h.get("bio_basis", []) as Array).duplicate(),
+	}
+
+
+func get_nearest_ambient_citizen(player_pos: Vector3, max_dist: float = 2.2) -> Dictionary:
+	var p2 := Vector2(player_pos.x, player_pos.z)
+	var best: Dictionary = {}
+	var best_d: float = max_dist
+	for h in _humans:
+		if not bool(h["active"]):
+			continue
+		if str(h["role"]) == "keeper" or str(h["state"]) == "sit" or bool(h["ghost"]):
+			continue
+		var hp: Vector2 = h["pos"]
+		var d: float = p2.distance_to(hp)
+		if d < best_d:
+			best_d = d
+			best = {"index": int(h["id"]), "name": str(h["bio_name"]), "dist": d}
+	return best
+
+
+func _citizen_greeting(h: Dictionary) -> String:
+	var bio: Dictionary = h["bio"]
+	var origin_s: String = str(bio["origin"])
+	var doing_s: String = citizen_doing_text(h)
+	var met: int = int(h["met_count"])
+	var op_cg: float = float((h.get("rel_posture", {"open_to_player": 0.0}) as Dictionary).get("open_to_player", 0.0))
+	if not (h.get("micro_notes", []) as Array).is_empty() or absf(op_cg) >= 0.02:
+		var aff_g: float = float(h.get("citizen_affinity", 18.0))
+		var tier_g: String = "softening"
+		if op_cg < -0.025:
+			tier_g = "guarded"
+		elif aff_g >= 55.0 and op_cg > 0.03:
+			tier_g = "familiar"
+		var cline: String = BIO_LIBRARY.tone_tier_line("ambient:%d" % int(h["id"]), tier_g, Society.day + int(h["id"]) * 3)
+		if cline != "":
+			return cline
+	if met >= 3 and int(h.get("tea_day", -1)) >= 0:
+		return "哟，是你呀！上次那碗热茶我到现在还记着呢。我老家在%s，这会儿正%s——来，再跟我说道说道。" % [origin_s, doing_s]
+	if met > 0:
+		return "哎，又是你！我是%s人，这会儿%s。上次跟你聊完我心里挺热乎的，今儿个还想聊点啥？" % [origin_s, doing_s]
+	var tone: String = str(h["bio_tone"])
+	match tone:
+		"sociable_granny", "forgiven_healer":
+			return "哟，这位朋友面生得很呐！吃了没？我是从%s来的，这会儿%s。站着也是站着，陪我说两句呗。" % [origin_s, doing_s]
+		"proud_veteran", "rule_guardian":
+			return "你好。我在%s出生长大，这会儿%s。有话就直说，我这人不喜欢绕弯子。" % [origin_s, doing_s]
+		"bookworm_lonely":
+			return "……啊，你跟我打招呼呢。我刚在想书里的一个句子。我是%s人，这会儿%s。" % [origin_s, doing_s]
+		"wandering_traveler":
+			return "朋友，你也是赶路的人吧？我从%s一路过来，这会儿%s。这条街上的故事，我可知道不少。" % [origin_s, doing_s]
+	return "你好呀。我是%s人，这会儿正%s。你要是不赶时间，咱聊两句？" % [origin_s, doing_s]
+
+
+func get_citizen_talk_menu(index: int) -> Dictionary:
+	var ii: int = _ambient_index(index)
+	if ii < 0:
+		return {}
+	var h: Dictionary = _humans[ii]
+	var bio: Dictionary = h["bio"]
+	var beh: Dictionary = h.get("behavior", {})
+	var aff: float = float(h["citizen_affinity"])
+	var met: int = int(h["met_count"])
+	var role_s: String = "店主 · " + _shop_kind_of(h) + "字号掌柜" if str(h["role"]) == "keeper" else ("常住居民" if str(h["role"]) == "visitor" else "来往行旅")
+	var doing_s: String = citizen_doing_text(h)
+	var impression: String = "初次见面，对你有些好奇" if met == 0 else ("觉得你是个懂礼貌、愿意听人说话的朋友" if aff >= 45.0 else "跟你聊过几句，还算聊得来")
+	if aff >= 75.0:
+		impression = "把你当成能说心里话的知己了"
+	var listen_done: bool = int(h["listen_day"]) == Society.day
+	var tea_done: bool = int(h["tea_day"]) == Society.day
+	var secrets: Array = []
+	if met >= 2:
+		secrets.append("心底信念：「%s」" % str(bio["belief"]))
+		secrets.append("最怕的事：%s" % str(bio["fear"]))
+	var bk_menu: Dictionary = BIO_LIBRARY.get_book("ambient:%d" % index)
+	var prof: Dictionary = {
+		"name": str(h["bio_name"]),
+		"role_title": role_s,
+		"mood": doing_s,
+		"age": 21 + int(abs(hash("age_%d" % int(h["id"]))) % 46),
+		"care": str(bio.get("life_goal", "把眼前的日子过好")),
+		"impression": impression,
+		"social": "来自%s；说话风格：%s" % [str(bio["origin"]), str(bio["speech_style"])],
+		"trait_hint": BIO_ENGINE.trait_phrase(h.get("bio_traits", {})),
+		"bottom_line": str(bio["fear"]),
+		"stress": 20 + int((1.0 - float(beh.get("resilience", 0.5))) * 45.0),
+		"trust": aff,
+		"affinity": clampf(aff - 30.0, -100.0, 100.0),
+		"stance": 0,
+		"concern": str(bio.get("life_goal", "")),
+		"secret_count_revealed": secrets.size(),
+		"secrets": secrets,
+		"secret_hint": "再找他聊一两次（或请他喝杯热茶），多了解几次后他会跟你说心里话",
+		"bio_preview": str(bk_menu["preview"]),
+		"bio_chapters": bk_menu["chapters"],
+		"bio_source": str(bk_menu["source"]), "bio_complete": bool(bk_menu["complete"]),
+		"bio_min_chars": int(bk_menu["min_chars"]), "bio_total_chars": int(bk_menu["total_chars"]),
+		"bio_title": str(bk_menu["title"]),
+		"bio_basis": (h["bio_basis"] as Array).duplicate(),
+		"behavior_summary": _behavior_summary_text(beh),
+		"micro_notes": (h.get("micro_notes", []) as Array).duplicate(true),
+		"micro_posture": ACTOR_STATE.micro_posture_text(h),
+	}
+	var opts: Array = [
+		{"id": "listen", "label": ("跟他聊聊他正惦记的事（今天已经聊过，仍可闲聊）" if listen_done else "耐心听他聊聊最近的心事（今天首次深聊加分）"), "desc": "聊他的人生心愿与眼下挂念的事", "disabled": false},
+		{"id": "story", "label": "听他讲讲自己的出身与人生经历（人物小传）", "desc": "听他亲口讲述小传里最关键的人生转折", "disabled": false},
+		{"id": "tea", "label": ("请他喝杯路边热茶（今天已经请过了）" if tea_done else "请他喝杯路边热茶（拉近关系，每天一次）"), "desc": "一杯热茶的善意，由他的小传性格决定他有多感动", "disabled": tea_done, "disabled_reason": "今天已经请过他喝茶了"},
+		{"id": "close_citizen", "label": "微笑道别，不打扰他赶路", "desc": "结束这次街头偶遇", "disabled": false},
+	]
+	return {
+		"profile": prof, "greeting": _citizen_greeting(h), "options": opts,
+		"politics": "这是一位由独立小传驱动的街头市民：性格、说话口吻与日常行为都由他的经历推导，街头闲聊不消耗治理精力。",
+		"footer_text": "街头偶遇 · 不消耗精力 · 好感 %d / 100 · 已交谈 %d 次" % [int(aff), met],
+	}
+
+
+func citizen_talk_action(index: int, action_id: String) -> Dictionary:
+	var ii: int = _ambient_index(index)
+	if ii < 0:
+		return {"ok": false, "text": "这位市民已经走远了。"}
+	if action_id == "close_citizen":
+		return {"ok": true, "text": "你们互相点头道别，他继续自己的行程。", "trace": [], "close_after": true}
+	var h: Dictionary = _humans[ii]
+	var bio: Dictionary = h["bio"]
+	var beh: Dictionary = h.get("behavior", {})
+	var aff: float = float(h["citizen_affinity"])
+	var trace: Array = []
+	var text_s: String = ""
+	var mult: float = 0.75 + 0.55 * float(beh.get("social_initiative", 0.5))
+	if action_id == "listen":
+		var bonus: float = 3.0 if int(h["listen_day"]) == Society.day else 6.0
+		h["listen_day"] = Society.day
+		h["met_count"] = int(h["met_count"]) + 1
+		aff = clampf(aff + bonus * mult, 0.0, 100.0)
+		text_s = "「我这辈子就想%s。可别看我平时这样，最怕的还是%s。」他一边说一边看了看你，语气比刚才放松了不少。" % [str(bio.get("life_goal", "踏实过日子")), str(bio["fear"])]
+		trace = ["信任/好感 +%d（受他的社交主动性 %.2f 影响）" % [int(bonus * mult), float(beh.get("social_initiative", 0.5))], "交谈次数 +1"]
+	elif action_id == "story":
+		var tps: Array = bio["turning_points"]
+		var t0: Dictionary = tps[0] as Dictionary
+		var t1: Dictionary = tps[1] as Dictionary
+		text_s = "「不瞒你说，我是%s出来的。」他叹了口气又笑了笑，「%d 岁那年，%s；后来 %d 岁那年，又%s。打那以后我就认准了一个理：%s。」" % [
+			str(bio["origin"]), int(t0["age"]), str(t0["event"]), int(t1["age"]), str(t1["event"]), str(bio["belief"])]
+		if not bool(h["story_told"]):
+			h["story_told"] = true
+			h["met_count"] = int(h["met_count"]) + 1
+			aff = clampf(aff + 5.0, 0.0, 100.0)
+			trace = ["首次讲述人生故事：好感 +5，隐情（信念/恐惧）已解锁", "右侧「人物小传」可查看完整经历与行为逻辑溯源"]
+		else:
+			trace = ["重温他的经历（好感已加过）"]
+	elif action_id == "tea":
+		if int(h["tea_day"]) == Society.day:
+			return {"ok": false, "text": "今天已经请他喝过茶啦，他摆摆手说不能再让你破费。明天再请吧。", "trace": [], "menu": get_citizen_talk_menu(index)}
+		h["tea_day"] = Society.day
+		h["met_count"] = int(h["met_count"]) + 1
+		var tea_gain: float = 10.0 + 8.0 * float(beh.get("frugality", 0.45))
+		aff = clampf(aff + tea_gain, 0.0, 100.0)
+		(h["citizen_memories"] as Array).append("第%d天请我喝过热茶" % Society.day)
+		text_s = "他双手接过热茶，捧在手心里暖了暖：「%s……哎，出门在外有人惦记着的感觉真好。」（他的节俭度 %.2f 让他对这杯热茶格外珍惜）" % [str(bio["speech_style"]), float(beh.get("frugality", 0.45))]
+		trace = ["好感 +%d（节俭度越高越觉得这份心意珍贵）" % int(tea_gain), "记住了一份温暖记忆"]
+	else:
+		return {"ok": false, "text": "未知动作。", "trace": []}
+	h["citizen_affinity"] = aff
+	if action_id == "tea":
+		ACTOR_STATE.record_micro_experience(h, "tea", 1.5, Society.day)
+	elif action_id == "story":
+		ACTOR_STATE.record_micro_experience(h, "story", 1.1, Society.day)
+	else:
+		ACTOR_STATE.record_micro_experience(h, "warm", 1.2, Society.day)
+	return {"ok": true, "text": text_s, "trace": trace, "menu": get_citizen_talk_menu(index)}
 
 
 # 开局把已经在街上的人放到随机位置：85% 落在骑楼样板段
@@ -707,26 +992,47 @@ func _decide(h: Dictionary, index: int) -> void:
 	if role != "visitor" and visits >= max_visits:
 		_start_leave(h, index)
 		return
-	var r: float = randf()
-	if r < 0.38 and _start_browse(h):
-		return
-	if r < 0.52 and _start_chat(h, index):
-		return
-	if r < 0.62 and _start_sit(h):
-		return
-	if r < 0.74:
-		# 驻足观望橱窗/街景（约 12%），让逛街有走-停-看的节奏而不是永动行走
-		h["path"] = []
-		h["path_i"] = 0
-		h["state"] = "greet"
-		h["state_t"] = randf_range(1.8, 3.8)
-		h["anchored"] = true
-		var look_side: float = -signf((h["pos"] as Vector2).x)
-		if absf(look_side) < 0.1:
-			look_side = 1.0
-		h["target_yaw"] = look_side * PI * 0.5 + randf_range(-0.35, 0.35)
-		return
+	var w: Dictionary = (h.get("behavior_weights", BIO_ENGINE.derive_decision_weights(h.get("behavior", {}))) as Dictionary).duplicate()
+	var op_c: float = float((h.get("rel_posture", {"open_to_player": 0.0}) as Dictionary).get("open_to_player", 0.0))
+	w["chat"] = float(w["chat"]) * (1.0 + clampf(op_c, -0.08, 0.12) * 4.0)
+	var keys: Array[String] = ["browse", "chat", "sit", "pause"]
+	var total: float = 0.0
+	for k in keys:
+		total += float(w.get(k, 10.0))
+	var r: float = randf() * total
+	var pick: String = "stroll"
+	for k2 in keys:
+		r -= float(w.get(k2, 10.0))
+		if r <= 0.0:
+			pick = k2
+			break
+	match pick:
+		"browse":
+			if _start_browse(h):
+				return
+		"chat":
+			if _start_chat(h, index):
+				return
+		"sit":
+			if _start_sit(h):
+				return
+		"pause":
+			_start_pause(h)
+			return
 	_start_stroll(h)
+
+
+func _start_pause(h: Dictionary) -> void:
+	# 驻足观望橱窗/街景：停顿片刻让逛街有走-停-看的节奏
+	h["path"] = []
+	h["path_i"] = 0
+	h["state"] = "greet"
+	h["state_t"] = randf_range(1.8, 3.8)
+	h["anchored"] = true
+	var look_side: float = -signf((h["pos"] as Vector2).x)
+	if absf(look_side) < 0.1:
+		look_side = 1.0
+	h["target_yaw"] = look_side * PI * 0.5 + randf_range(-0.35, 0.35)
 
 
 func _start_stroll(h: Dictionary) -> void:
@@ -744,7 +1050,7 @@ func _start_stroll(h: Dictionary) -> void:
 	h["path_i"] = 0
 	h["state"] = "stroll"
 	h["anchored"] = false
-	h["speed_mul"] = randf_range(0.94, 1.12)
+	h["speed_mul"] = randf_range(0.94, 1.12) * _pace_bias(h)
 
 
 func _start_browse(h: Dictionary) -> bool:
@@ -780,7 +1086,7 @@ func _start_browse(h: Dictionary) -> bool:
 	h["path_i"] = 0
 	h["state"] = "to_shop"
 	h["anchored"] = false
-	h["speed_mul"] = randf_range(0.96, 1.14)
+	h["speed_mul"] = randf_range(0.96, 1.14) * _pace_bias(h)
 	return true
 
 
@@ -878,7 +1184,7 @@ func _on_arrive(h: Dictionary, index: int) -> void:
 			_decide(h, index)
 		"to_shop":
 			h["state"] = "browse"
-			h["state_t"] = randf_range(4.0, 9.0)
+			h["state_t"] = randf_range(4.0, 9.0) * (1.15 - 0.3 * float((h.get("behavior", {}) as Dictionary).get("frugality", 0.45)))
 			h["anchored"] = true
 			var si: int = int(h["shop"])
 			if si >= 0 and si < _shops.size():
@@ -899,7 +1205,7 @@ func _on_arrive(h: Dictionary, index: int) -> void:
 			h["sit_lift"] = SIT_LIFT
 		"to_chat":
 			h["state"] = "chat"
-			h["state_t"] = randf_range(5.0, 10.0)
+			h["state_t"] = randf_range(5.0, 10.0) * (0.7 + 0.65 * float((h.get("behavior", {}) as Dictionary).get("social_initiative", 0.5)))
 			h["anchored"] = true
 		"leave":
 			if str(h["role"]) == "flow":
@@ -941,16 +1247,21 @@ func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
 			h["target_yaw"] = h["home_yaw"]
 	if float(h["state_t"]) > 0.0:
 		return
-	var r: float = randf()
-	if r < 0.36:
+	var bw: Dictionary = h.get("behavior_weights", {})
+	var w_tend: float = 36.0 * float(bw.get("work_tend_bias", 1.0))
+	var w_hail: float = 9.0 * float(bw.get("social_greet_bias", 1.0))
+	var w_arrange: float = 39.0
+	var w_greet: float = 16.0 * float(bw.get("social_greet_bias", 1.0))
+	var rr: float = randf() * (w_tend + w_hail + w_arrange + w_greet)
+	if rr < w_tend:
 		h["state"] = "tend"
 		h["state_t"] = randf_range(3.5, 7.5)
 		h["target_yaw"] = h["home_yaw"]
-	elif r < 0.45:
+	elif rr < w_tend + w_hail:
 		h["state"] = "hail"
 		h["state_t"] = randf_range(1.5, 2.3)
 		h["target_yaw"] = h["home_yaw"]
-	elif r < 0.84:
+	elif rr < w_tend + w_hail + w_arrange:
 		var home: Vector2 = h["home"]
 		var dz: float = randf_range(0.8, 1.5) * (1.0 if randf() < 0.5 else -1.0)
 		h["state"] = "arrange"

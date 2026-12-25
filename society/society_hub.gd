@@ -5,6 +5,7 @@ extends Node
 signal state_changed()
 signal day_advanced(day: int)
 signal talk_requested(actor_id: String)
+signal ambient_talk_requested(citizen_index: int)
 signal scenario_updated(scenario_id: String)
 signal meeting_changed(active: bool, scenario_id: String)
 signal farewell_ready(report: Dictionary)
@@ -15,6 +16,7 @@ const Effects = preload("res://society/core/effects.gd")
 const EventRouter = preload("res://society/core/event_router.gd")
 const ExtensionLoader = preload("res://society/core/extension_loader.gd")
 const ActorState = preload("res://society/characters/actor_state.gd")
+const BioLibrary = preload("res://society/biography/bio_library.gd")
 const RelationshipGraph = preload("res://society/characters/relationship_graph.gd")
 const CharacterEngine = preload("res://society/characters/character_engine.gd")
 const GovernanceState = preload("res://society/policies/governance_state.gd")
@@ -343,8 +345,17 @@ func apply_trust(actor_id: String, delta_v: float, approach: String = "warm", re
 	var a: Dictionary = actors[actor_id]
 	var eff: float = delta_v
 	if delta_v > 0.0 and approach in ["warm", "rule", "interest", "respect", "pressure"]:
-		eff *= ActorState.trait_multiplier(a, approach)
+		# 性格倍率（由小传推导）与社交主动性（由小传推导）共同决定信任建立速度
+		var bp: Dictionary = ActorState.effective_behavior(a)
+		var soc_rate: float = 0.78 + 0.44 * float(bp.get("social_initiative", 0.5))
+		eff *= ActorState.trait_multiplier(a, approach) * soc_rate
 	a["trust"] = clampf(float(a["trust"]) + eff, 0.0, 100.0)
+	# 本次信任结果算完后再累积极微小的长期印象（不回头影响本次数值）
+	var mkind: String = approach if delta_v > 0.0 else "hurt"
+	if delta_v > 0.0 and (reason.contains("承诺") or reason.contains("兑现")):
+		mkind = "kept_promise"
+	if absf(delta_v) >= 0.5:
+		ActorState.record_micro_experience(a, mkind, clampf(absf(delta_v) / 8.0, 0.25, 2.2), day)
 	if reason != "" and absf(eff) >= 2.0:
 		last_note("%s 信任 %s%.0f" % [str(a["name"]), ("+" if eff >= 0.0 else ""), eff])
 	# 重大正负行为会引起周围亲友的社交连带反应
@@ -390,7 +401,20 @@ func apply_reveal_secret(actor_id: String, secret_id: String = "") -> Dictionary
 func apply_memory(actor_id: String, mtype: String, text: String, val: float, weight: float) -> void:
 	if not actors.has(actor_id):
 		return
-	ActorState.add_memory(actors[actor_id], day, mtype, text, val, weight)
+	var am: Dictionary = actors[actor_id]
+	var w_eff: float = weight
+	var bp2: Dictionary = ActorState.effective_behavior(am)
+	if val < -8.0 or mtype in ["promise_broken", "public_shame", "shame", "strong_arm", "livelihood"]:
+		# 记仇持久度（含长期微漂移）放大负向记忆的长期权重
+		w_eff *= (0.65 + 0.85 * float(bp2.get("grudge_retention", 0.4)))
+	ActorState.add_memory(am, day, mtype, text, val, w_eff)
+	if absf(val) >= 6.0 or weight >= 2.5:
+		var m_kind: String = "hurt"
+		if mtype == "promise_broken":
+			m_kind = "promise_broken"
+		elif val > 0.0:
+			m_kind = "kept_promise" if weight >= 3.0 else "warm"
+		ActorState.record_micro_experience(am, m_kind, clampf(weight / 3.0, 0.4, 2.0), day)
 
 
 func apply_metric(metric: String, value_v: float, mode: String = "add") -> void:
@@ -543,6 +567,16 @@ func generate_greeting(actor_id: String) -> String:
 		var md: Dictionary = m_it as Dictionary
 		if str(md["type"]) == "promise_broken":
 			return "……是你啊。你上次跟我说过的那句话，我一直记着。算了，不提了。今天有什么事吗？"
+	var op_v: float = float((a.get("rel_posture", {"open_to_player": 0.0}) as Dictionary).get("open_to_player", 0.0))
+	if not (a.get("micro_notes", []) as Array).is_empty() or absf(op_v) >= 0.03:
+		var tier_s: String = "softening"
+		if op_v < -0.025 or trust_v < 22.0:
+			tier_s = "guarded"
+		elif (op_v > 0.04 and trust_v >= 35.0) or trust_v >= 65.0:
+			tier_s = "familiar"
+		var custom_t: String = BioLibrary.tone_tier_line("named:" + actor_id, tier_s, day + posmod(actor_id.hash(), 997))
+		if custom_t != "":
+			return custom_t
 	if trust_v < 22.0:
 		return "（看了你一眼，有些客气又有些防备）主任有事？我还有点活要忙。"
 	# 公开顾虑随心情
@@ -795,7 +829,8 @@ func execute_policy(action_def: Dictionary) -> Dictionary:
 		if aid == "gov_crackdown":
 			res = {"ok": true, "text": gov.launch_crackdown() + "\n（提示：可在下方紧跟出台「容错纠错与担当激励」保护行政效能。）"}
 		else:
-			res = {"ok": true, "text": gov.launch_tolerance_incentive(cost)}
+			# cost 已在外层统一扣除，传 0 防止处理器内部重复扣款
+			res = {"ok": true, "text": gov.launch_tolerance_incentive(0.0)}
 		persona.add_tags({"integrity": 5.0})
 	else:
 		res = policies.execute(action_def, self)

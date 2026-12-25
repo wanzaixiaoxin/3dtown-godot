@@ -1,6 +1,8 @@
 # ref: GF6, GF10 | 【第一层】人物引擎门面：每日压力演化、性格化临界爆发、近况三句话卡与情绪标签
 extends RefCounted
 
+const BioLibrary = preload("res://society/biography/bio_library.gd")
+
 const ActorState = preload("res://society/characters/actor_state.gd")
 
 var actors: Dictionary = {}
@@ -36,13 +38,16 @@ func daily_tick(day: int, rng: RandomNumberGenerator, stress_drivers: Array = []
 		if not bool(a.get("present", true)):
 			continue
 		var stress: float = float(a["stress"])
-		# 自然压力有回落，但有驱动因素时压力上行
-		stress = move_toward(stress, 18.0, 2.2)
+		# 心理韧性（内核 + 极小微漂移）决定压力自然回落速度
+		var bp: Dictionary = ActorState.effective_behavior(a)
+		var res_v: float = float(bp.get("resilience", 0.5))
+		stress = move_toward(stress, 18.0, (1.4 + 1.8 * res_v))
 		for drv in stress_drivers:
 			var d: Dictionary = drv as Dictionary
 			if d.get("actors", []).has(id_k) or str(d.get("actor", "")) == str(id_k):
-				stress += float(d.get("per_day", 5.0))
+				stress += float(d.get("per_day", 5.0)) * clampf(1.35 - 0.7 * res_v, 0.4, 1.4)
 		a["stress"] = clampf(stress, 0.0, 100.0)
+		ActorState.daily_relax(a)
 		if float(a["stress"]) >= float(a["pressure_threshold"]):
 			a["stress"] = float(a["pressure_threshold"]) - 22.0
 			breaking.append(_trigger_breaking_point(a, day, rng))
@@ -92,6 +97,7 @@ func profile_card(id_s: String, relations_extra: Dictionary = {}) -> Dictionary:
 			secret_texts.append(str(sd["text"]))
 		elif secret_hint_txt.begins_with("暂未"):
 			secret_hint_txt = "似乎有心事：" + str(sd.get("hint", "待人更深聊后才会开口"))
+	var bk_prof: Dictionary = BioLibrary.get_book("named:" + str(a["id"]))
 	return {
 		"id": id_s,
 		"name": str(a["name"]),
@@ -114,6 +120,15 @@ func profile_card(id_s: String, relations_extra: Dictionary = {}) -> Dictionary:
 		"secrets": secret_texts,
 		"trait_hint": _trait_phrase(tr),
 		"bottom_line": str(a["bottom_line"]),
+		"bio_preview": str(bk_prof["preview"]), "bio_chapters": bk_prof["chapters"],
+		"bio_source": str(bk_prof["source"]), "bio_complete": bool(bk_prof["complete"]),
+		"bio_min_chars": int(bk_prof["min_chars"]), "bio_total_chars": int(bk_prof["total_chars"]),
+		"bio_title": str(bk_prof["title"]),
+		"bio_basis": (a.get("bio_basis", []) as Array).duplicate() if a.get("bio_basis", []) is Array else [],
+		"behavior_summary": behavior_summary_text(a),
+		"behavior_params": (a.get("behavior_params", {}) as Dictionary).duplicate(true),
+		"micro_notes": (a.get("micro_notes", []) as Array).duplicate(true),
+		"micro_posture": ActorState.micro_posture_text(a),
 		"arc_finished": bool(a["arc_finished"]),
 		"relations_extra": relations_extra,
 	}
@@ -162,3 +177,12 @@ static func _trait_phrase(tr: Dictionary) -> String:
 	if tags.is_empty():
 		return "性情平和稳重"
 	return "、".join(tags)
+
+
+static func behavior_summary_text(a: Dictionary) -> String:
+	var bp: Dictionary = a.get("behavior_params", {}) as Dictionary
+	var soc_s: String = "外向爱攀谈" if float(bp.get("social_initiative", 0.5)) >= 0.55 else ("内敛慢热" if float(bp.get("social_initiative", 0.5)) <= 0.38 else "待人适中")
+	var wn_s: String = "爱走动" if float(bp.get("wander_tendency", 0.5)) >= 0.58 else ("喜静坐少走动" if float(bp.get("wander_tendency", 0.5)) <= 0.38 else "动静适中")
+	var gr_s: String = "记仇记恩长久" if float(bp.get("grudge_retention", 0.4)) >= 0.6 else ("宽厚易释怀" if float(bp.get("grudge_retention", 0.4)) <= 0.25 else "恩怨有度")
+	var fr_s: String = "精打细算" if float(bp.get("frugality", 0.45)) >= 0.65 else ("舍得投入" if float(bp.get("frugality", 0.45)) <= 0.32 else "量入为出")
+	return soc_s + " · " + wn_s + " · " + gr_s + " · " + fr_s

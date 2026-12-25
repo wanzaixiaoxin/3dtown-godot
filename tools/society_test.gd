@@ -2,6 +2,11 @@
 # 运行: Godot --headless --path . res://tools/society_test.tscn
 extends Node
 
+const BioEngine = preload("res://society/biography/bio_engine.gd")
+const BioLibrary = preload("res://society/biography/bio_library.gd")
+const ActorState = preload("res://society/characters/actor_state.gd")
+const MicroReflection = preload("res://society/biography/micro_reflection.gd")
+
 var _passed: int = 0
 var _failed: int = 0
 var _failures: Array[String] = []
@@ -33,6 +38,8 @@ func _ready() -> void:
 	Society.state_path = "user://_society_test_state_tmp.json"
 
 	await _run_pure_suite()
+	_run_biography_suite()
+	_run_micro_drift_suite()
 	await _run_bridge_suite()
 
 	# 清理测试临时文件
@@ -116,6 +123,10 @@ func _run_pure_suite() -> void:
 	for i4 in range(3):
 		hub.gov.daily_tick()
 	_check(float(hub.gov.efficiency) > eff_chill, "Crackdown without tolerance shield causes bureaucratic chill lower efficiency (%.1f vs %.1f)" % [eff_chill, float(hub.gov.efficiency)])
+	var b_before_tol: float = float(hub.gov.budget)
+	hub.action_points = 3
+	var tol_res: Dictionary = hub.execute_policy({"id": "gov_tolerance", "cost": 6000.0, "political_cost": 2.0, "ap_cost": 1})
+	_check(bool(tol_res.get("ok", false)) and absf((b_before_tol - float(hub.gov.budget)) - 6000.0) < 0.01, "Tolerance policy deducts budget exactly once (6000, not double)")
 
 	# 4. 情景多分支：承诺兑现 vs 食言；合法协商 + 违建隐患 + 竣工
 	hub.reset_sandbox(101)
@@ -292,6 +303,251 @@ func _find_promise_by_id(hub, pid: String) -> Dictionary:
 	return {}
 
 
+func _run_biography_suite() -> void:
+	var hub = Society
+	var named_texts: Dictionary = {}
+	var min_named_len: int = 999999
+	var llm_named_cnt: int = 0
+	var all_named_valid: bool = true
+	var all_params_ok: bool = true
+	var all_cards_ok: bool = true
+	var all_completed_named_ok: bool = true
+	for aid in hub.actors.keys():
+		var a: Dictionary = hub.actors[aid]
+		var bio: Dictionary = a.get("biography", {}) as Dictionary
+		var pc: Dictionary = hub.profile_card(str(aid))
+		var pc_chs: Array = pc.get("bio_chapters", []) as Array
+		if not BioEngine.validate_biography(bio).is_empty() or pc_chs.is_empty():
+			all_named_valid = false
+		var bp: Dictionary = a.get("behavior_params", {}) as Dictionary
+		for bk in ["social_initiative", "wander_tendency", "work_ethic", "risk_tolerance", "frugality", "grudge_retention", "resilience"]:
+			if not bp.has(bk):
+				all_params_ok = false
+		if (pc.get("bio_basis", []) as Array).size() < 3 or str(pc.get("behavior_summary", "")) == "":
+			all_cards_ok = false
+		var src: String = str(pc.get("bio_source", ""))
+		if src == "llm":
+			llm_named_cnt += 1
+			min_named_len = mini(min_named_len, int(pc.get("bio_total_chars", 0)))
+			if int(pc.get("bio_total_chars", 0)) < 1500 or str(pc.get("bio_preview", "")).length() < 80:
+				all_named_valid = false
+			named_texts[str((pc_chs[0] as Dictionary)["text"])] = true
+		elif src == "pending":
+			if bool(pc.get("bio_complete", false)):
+				all_named_valid = false
+		else:
+			all_named_valid = false
+		if bool(pc.get("bio_complete", false)) and (int(pc.get("bio_total_chars", 0)) < 200000 or pc_chs.size() < 3):
+			all_completed_named_ok = false
+	_check(all_named_valid and all_completed_named_ok and named_texts.size() == llm_named_cnt, "All 14 named bios come from LLM files or explicit queue card (llm_books=%d unique=%d, complete>=200k)" % [llm_named_cnt, named_texts.size()])
+	_check(min_named_len >= 1500 or llm_named_cnt == 0, "Written LLM named chapters have real length (min nonspace chars=%d)" % min_named_len)
+	_check(all_params_ok and all_cards_ok, "Named actors derive 7-key behavior_params and expose basis/behavior_summary on profile cards")
+
+	var amb_texts: Dictionary = {}
+	var amb_names: Dictionary = {}
+	var min_amb_len: int = 999999
+	var llm_amb_cnt: int = 0
+	var amb_valid: bool = true
+	var all_completed_amb_ok: bool = true
+	for i in range(48):
+		var bio: Dictionary = BioLibrary.base_bio_for_key("ambient:%d" % i)
+		var bk: Dictionary = BioLibrary.get_book("ambient:%d" % i)
+		if not BioEngine.validate_biography(bio).is_empty():
+			amb_valid = false
+		var src: String = str(bk["source"])
+		if src == "llm":
+			llm_amb_cnt += 1
+			min_amb_len = mini(min_amb_len, int(bk["total_chars"]))
+			if int(bk["total_chars"]) < 1500 or (bk["chapters"] as Array).is_empty():
+				amb_valid = false
+			amb_texts[str(((bk["chapters"] as Array)[0] as Dictionary)["text"])] = true
+		elif src == "pending":
+			if bool(bk["complete"]):
+				amb_valid = false
+		else:
+			amb_valid = false
+		if bool(bk["complete"]) and (int(bk["total_chars"]) < 50000 or (bk["chapters"] as Array).size() < 3):
+			all_completed_amb_ok = false
+		amb_names[str(BioLibrary.bible_for_key("ambient:%d" % i).get("name", ""))] = true
+	_check(amb_valid and all_completed_amb_ok and amb_texts.size() == llm_amb_cnt and amb_names.size() == 48, "48 ambient bios from LLM files or explicit queue card (llm=%d unique=%d names=%d, complete>=50k)" % [llm_amb_cnt, amb_texts.size(), amb_names.size()])
+	_check(min_amb_len >= 1500 or llm_amb_cnt == 0, "Written LLM ambient chapters have real length (min nonspace chars=%d)" % min_amb_len)
+
+	var bio_ext: Dictionary = {
+		"origin": "码头城", "upbringing": "跑船长大", "belief": "朋友多了路好走", "fear": "孤独", "habits_text": "爱串门", "speech_style": "热络", "tone_tag": "t",
+		"turning_points": [{"age": 18, "event": "跑船"}, {"age": 25, "event": "邻里互助"}],
+		"base_traits": {"dignity": 0.4, "rule_loyalty": 0.5, "profit_focus": 0.4, "warmth": 0.6}, "imprints": ["travel", "community"],
+	}
+	var bio_guard: Dictionary = {
+		"origin": "贫农", "upbringing": "省吃俭用", "belief": "靠人不如靠己", "fear": "被骗", "habits_text": "记账", "speech_style": "简短", "tone_tag": "t",
+		"turning_points": [{"age": 20, "event": "欠债"}, {"age": 28, "event": "被坑"}],
+		"base_traits": {"dignity": 0.5, "rule_loyalty": 0.5, "profit_focus": 0.6, "warmth": 0.4}, "imprints": ["scarcity", "betrayal"],
+	}
+	var d_ext: Dictionary = BioEngine.derive_from_biography(bio_ext)
+	var d_guard: Dictionary = BioEngine.derive_from_biography(bio_guard)
+	var w_ext: Dictionary = BioEngine.derive_decision_weights(d_ext["behavior"])
+	var w_guard: Dictionary = BioEngine.derive_decision_weights(d_guard["behavior"])
+	var rng1 := RandomNumberGenerator.new()
+	rng1.seed = 123
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = 123
+	var chat_ext: int = 0
+	var chat_guard: int = 0
+	for n in range(8000):
+		if BioEngine.sample_decision_key(rng1, d_ext["behavior"]) == "chat":
+			chat_ext += 1
+		if BioEngine.sample_decision_key(rng2, d_guard["behavior"]) == "chat":
+			chat_guard += 1
+	var diff_chat: float = float(chat_ext - chat_guard) / 8000.0
+	_check(w_ext["chat"] > w_guard["chat"] and diff_chat > 0.08, "Biography imprints shift real chat sampling distribution (ext=%.3f guard=%.3f diff=%.3f)" % [float(chat_ext) / 8000.0, float(chat_guard) / 8000.0, diff_chat])
+
+	hub.reset_sandbox(606)
+	var id_a: String = "eg_zhang"
+	var id_b: String = "eg_li"
+	(hub.actors[id_a]["behavior_params"] as Dictionary)["grudge_retention"] = 0.88
+	(hub.actors[id_b]["behavior_params"] as Dictionary)["grudge_retention"] = 0.12
+	hub.actors[id_a]["memories"] = []
+	hub.actors[id_b]["memories"] = []
+	hub.apply_memory(id_a, "promise_broken", "食言对照", -20.0, 5.0)
+	hub.apply_memory(id_b, "promise_broken", "食言对照", -20.0, 5.0)
+	var w_a: float = float(((hub.actors[id_a]["memories"] as Array)[0] as Dictionary)["weight"])
+	var w_b: float = float(((hub.actors[id_b]["memories"] as Array)[0] as Dictionary)["weight"])
+	_check(w_a > w_b * 1.8, "Higher grudge_retention from biography amplifies broken-promise memory weight (%.2f vs %.2f)" % [w_a, w_b])
+
+	(hub.actors[id_a]["behavior_params"] as Dictionary)["social_initiative"] = 0.90
+	(hub.actors[id_b]["behavior_params"] as Dictionary)["social_initiative"] = 0.10
+	for t_k in ["dignity", "rule_loyalty", "profit_focus", "warmth"]:
+		hub.actors[id_b]["traits"][t_k] = hub.actors[id_a]["traits"][t_k]
+	hub.actors[id_a]["trust"] = 20.0
+	hub.actors[id_b]["trust"] = 20.0
+	hub.apply_trust(id_a, 6.0, "warm")
+	hub.apply_trust(id_b, 6.0, "warm")
+	_check(float(hub.actors[id_a]["trust"]) > float(hub.actors[id_b]["trust"]) + 0.5, "Higher social_initiative builds trust faster for identical gesture (%.2f vs %.2f)" % [float(hub.actors[id_a]["trust"]), float(hub.actors[id_b]["trust"])])
+
+	(hub.actors[id_a]["behavior_params"] as Dictionary)["resilience"] = 0.92
+	(hub.actors[id_b]["behavior_params"] as Dictionary)["resilience"] = 0.08
+	hub.actors[id_a]["stress"] = 60.0
+	hub.actors[id_b]["stress"] = 60.0
+	hub.char_engine.daily_tick(hub.day, hub.rng, [])
+	_check(float(hub.actors[id_a]["stress"]) < float(hub.actors[id_b]["stress"]) - 1.0, "Higher resilience recovers daily stress faster (%.2f vs %.2f)" % [float(hub.actors[id_a]["stress"]), float(hub.actors[id_b]["stress"])])
+	hub.reset_sandbox(1010)
+
+
+func _run_micro_drift_suite() -> void:
+	var hub = Society
+	hub.reset_sandbox(818)
+	hub.persist_enabled = false
+	GameState.persist_enabled = false
+
+	# 1. 内核锚点不改 + 极微漂移 + 弹性上限封顶（刷 200 次也绝不会突破上限洗白）
+	var a: Dictionary = hub.actors["eg_li"]
+	var core_g: float = float(a["behavior_params"]["grudge_retention"])
+	for i in range(200):
+		ActorState.record_micro_experience(a, "warm", 3.0, 1)
+	var eb_after: Dictionary = ActorState.effective_behavior(a)
+	var eff_g: float = float(eb_after["grudge_retention"])
+	_check(float(a["behavior_params"]["grudge_retention"]) == core_g and eff_g < core_g - 0.03 and eff_g >= core_g - 0.1501, "Micro drift softens grudge subtly within 0.15 elastic cap without mutating core anchor (core=%.2f eff=%.3f)" % [core_g, eff_g])
+
+	# 2. 关系特异化：对 A 示好只让 A 对你松，不影响 B 和旁观的 C
+	hub.reset_sandbox(819)
+	var id_a: String = "eg_li"
+	var id_b: String = "eg_zhao"
+	var id_c: String = "eg_chen"
+	for i2 in range(40):
+		ActorState.record_micro_experience(hub.actors[id_a], "warm", 2.0, 2)
+		ActorState.record_micro_experience(hub.actors[id_b], "hurt", 2.0, 2)
+	var op_a: float = float(hub.actors[id_a]["rel_posture"]["open_to_player"])
+	var op_b: float = float(hub.actors[id_b]["rel_posture"]["open_to_player"])
+	var op_c: float = float(hub.actors[id_c]["rel_posture"]["open_to_player"])
+	_check(op_a > 0.06 and op_b < -0.06 and absf(op_c) < 0.001, "Relation posture drift is person-specific (A=%.3f B=%.3f C=%.3f)" % [op_a, op_b, op_c])
+
+	# 3. 停止互动后每日微松弛：drift 与关系姿态缓慢向 0 回落且不反向超调
+	var db_before: Dictionary = (hub.actors[id_a]["drift_behavior"] as Dictionary).duplicate()
+	var dr_g_before: float = absf(float(db_before.get("grudge_retention", 0.0)))
+	for d_i in range(30):
+		ActorState.daily_relax(hub.actors[id_a])
+	var dr_g_after: float = absf(float(hub.actors[id_a]["drift_behavior"]["grudge_retention"]))
+	var op_after_relax: float = float(hub.actors[id_a]["rel_posture"]["open_to_player"])
+	_check(dr_g_after < dr_g_before and op_after_relax > 0.0 and op_after_relax < op_a, "Daily relaxation decays posture and drift gradually toward zero (g %.4f->%.4f)" % [dr_g_before, dr_g_after])
+
+	# 4. 微手记条数上限与「每人每天最多一条」防刷屏
+	hub.reset_sandbox(820)
+	var a2: Dictionary = hub.actors["eg_zhang"]
+	for day_k in range(1, 15):
+		for r_k in range(3):
+			ActorState.record_micro_experience(a2, "kept_promise", 2.0, day_k)
+	var notes: Array = a2["micro_notes"] as Array
+	var day_set: Dictionary = {}
+	for n_it in notes:
+		day_set[int((n_it as Dictionary)["day"])] = true
+	_check(notes.size() == 5 and day_set.size() == notes.size() and float(a2["evidence_ledger"].get("goodwill", 0.0)) > 0.0, "Micro notes capped at 5 with at most one per day and evidence ledger recorded")
+
+	# 5. 存档隔离往返保存漂移与证据账本，且绝不把传记正文写进存档文件
+	hub.state_path = "user://_micro_drift_test_state.json"
+	GameState.persist_enabled = true
+	hub.persist_enabled = true
+	hub.day = 18
+	_check(hub.save_to_disk(), "Micro-drift state saved to isolated temp file")
+	var saved_dr: float = float(hub.actors["eg_zhang"]["drift_traits"].get("warmth", 0.0))
+	hub.actors["eg_zhang"]["drift_traits"] = {"warmth": 0.0}
+	hub.actors["eg_zhang"]["micro_notes"] = []
+	_check(hub.load_from_disk() and absf(float(hub.actors["eg_zhang"]["drift_traits"].get("warmth", 0.0)) - saved_dr) < 0.0005 and (hub.actors["eg_zhang"]["micro_notes"] as Array).size() == 5, "Save/load round-trip restores micro drift and notes")
+	var raw_save: String = FileAccess.get_file_as_string("user://_micro_drift_test_state.json")
+	_check(not raw_save.contains("epilogue_chapters") and raw_save.length() < 1500000, "Save file stays compact without biography chapter texts (bytes=%d)" % raw_save.length())
+	hub.persist_enabled = false
+	GameState.persist_enabled = false
+	if FileAccess.file_exists("user://_micro_drift_test_state.json"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://_micro_drift_test_state.json"))
+	hub.state_path = Society.DEFAULT_STATE_PATH
+	hub.reset_sandbox(821)
+
+	# 6. 附篇文件写入与阅读器合并：正文 total_chars 与 complete 不受附篇影响（用独立临时书籍目录，测完即删）
+	var test_key: String = "test_ephem:case1"
+	var dir_res: String = "res://biographies/books/test_ephem_case1"
+	var dir_ext: String = ProjectSettings.globalize_path(dir_res)
+	DirAccess.make_dir_recursive_absolute(dir_ext)
+	var body_a: String = "他在店里算账到很晚。".repeat(40)
+	var body_b: String = "窗外的雨下了一整夜没停。".repeat(40)
+	var mf := FileAccess.open(dir_ext + "/biography.md", FileAccess.WRITE)
+	mf.store_string("# 《测试传记》\n\n# 第1章 算账夜\n\n" + body_a + "\n\n# 第2章 雨声\n\n" + body_b + "\n")
+	mf.close()
+	var meta_t: Dictionary = {"key": test_key, "book_title": "测试传记", "min_chars": 50000, "total_chars": 0, "complete": false, "chapters": [{"no": 1, "title": "算账夜", "summary": "上章导读", "file": "biography.md"}, {"no": 2, "title": "雨声", "summary": "下章导读", "file": "biography.md"}]}
+	var mj := FileAccess.open(dir_ext + "/meta.json", FileAccess.WRITE)
+	mj.store_string(JSON.stringify(meta_t))
+	mj.close()
+	BioLibrary.reload_cache(test_key)
+	var b_before: Dictionary = BioLibrary.get_book(test_key)
+	var chars_before: int = int(b_before["total_chars"])
+	var sample_body: String = "那天傍晚，他把柜台上的旧算盘挪开了一点，给你让出了一个位置。他嘴上还是那句不咸不淡的话，可手没有停。" + "话到嘴边又收了回去。".repeat(25)
+	var wr: Dictionary = BioLibrary.write_epilogue(test_key, sample_body, 6)
+	var b_after: Dictionary = BioLibrary.get_book(test_key)
+	var chs_after: Array = b_after["chapters"] as Array
+	# 直接手改正传单一文档 biography.md，刷新后应被读取到
+	var add_tail: String = "他后来又在心里补了一句。"
+	var mf2 := FileAccess.open(dir_ext + "/biography.md", FileAccess.WRITE)
+	mf2.store_string("# 《测试传记》\n\n# 第1章 算账夜\n\n" + body_a + add_tail + "\n\n# 第2章 雨声\n\n" + body_b + "\n")
+	mf2.close()
+	BioLibrary.reload_cache(test_key)
+	var b_edit: Dictionary = BioLibrary.get_book(test_key)
+	var edited_ok: bool = int(b_edit["total_chars"]) == chars_before + BioEngine.nonspace_count(add_tail)
+	_check(bool(wr.get("ok", false)) and chs_after.size() == 3 and bool(chs_after[2]["is_epilogue"]) and int(b_after["total_chars"]) == chars_before and int(b_after["epilogue_count"]) == 1 and edited_ok and str(wr.get("file", "")).contains("epilogues"), "Single biography.md parsed with separate epilogues/ dir; epilogue excluded from main chars and manual doc edits load live")
+	# 清理临时测试书籍目录
+	DirAccess.remove_absolute(dir_ext + "/biography.md")
+	DirAccess.remove_absolute(dir_ext + "/meta.json")
+	for f_e in DirAccess.get_files_at(dir_ext + "/epilogues"):
+		DirAccess.remove_absolute(dir_ext + "/epilogues/" + f_e)
+	DirAccess.remove_absolute(dir_ext + "/epilogues")
+	DirAccess.remove_absolute(dir_ext)
+	BioLibrary.reload_cache(test_key)
+
+	# 7. 附篇提示词组装：包含规则、底线、真实事件且无残留占位符
+	hub.reset_sandbox(822)
+	var p_a: Dictionary = hub.actors["eg_li"]
+	ActorState.record_micro_experience(p_a, "kept_promise", 2.0, hub.day)
+	var pk: Dictionary = MicroReflection.build_prompt("named:eg_li", hub.day, MicroReflection.gather_named(p_a))
+	var pr_s: String = str(pk.get("prompt", ""))
+	_check(bool(pk.get("ok", false)) and not pr_s.contains("{events_text}") and not pr_s.contains("{invariants_text}") and pr_s.contains("心路微记") and pr_s.contains("第") , "Micro-reflection prompt built from external rules/template without leftover placeholder tokens")
+
+
 # 3D 桥接与真实街区联动测试在桥接模块接入后由 _run_bridge_suite 执行
 func _run_bridge_suite() -> void:
 	if not ResourceLoader.exists("res://society/bridge/society_bridge.gd"):
@@ -337,5 +593,47 @@ func _run_bridge_suite() -> void:
 		await get_tree().process_frame
 	_check(bool(Society.meeting["active"]), "Meeting session active for 3D seating")
 	Society.end_meeting_without_vote()
+
+	var npc_node: Node = main.get_node_or_null("NPCs")
+	_check(npc_node != null and (npc_node.get("_humans") as Array).size() == 48, "NPC node hosts 48 ambient humans")
+	if npc_node != null:
+		var all_have_bio: bool = true
+		for h_it in (npc_node.get("_humans") as Array):
+			var hd: Dictionary = h_it as Dictionary
+			if not hd.has("bio") or not hd.has("behavior_weights") or not hd.has("bio_name"):
+				all_have_bio = false
+		_check(all_have_bio, "All 48 street NPCs carry biography, derived weights and bio_name")
+		var cm0: Dictionary = npc_node.call("get_citizen_talk_menu", 0) as Dictionary
+		_check(not cm0.is_empty() and ((cm0["profile"] as Dictionary)["bio_chapters"] as Array).size() >= 1, "Citizen talk menu exposes biography chapters or queue status card")
+		var r_story: Dictionary = npc_node.call("citizen_talk_action", 0, "story") as Dictionary
+		var r_tea: Dictionary = npc_node.call("citizen_talk_action", 0, "tea") as Dictionary
+		var r_tea2: Dictionary = npc_node.call("citizen_talk_action", 0, "tea") as Dictionary
+		var cm_after: Dictionary = npc_node.call("get_citizen_talk_menu", 0) as Dictionary
+		_check(bool(r_story["ok"]) and bool(r_tea["ok"]) and not bool(r_tea2["ok"]) and ((cm_after["profile"] as Dictionary)["secrets"] as Array).size() >= 2, "Ambient citizen story/tea actions work, daily tea cooldown enforced and inner belief revealed")
+		var near_c: Dictionary = npc_node.call("get_nearest_ambient_citizen", Vector3(0.0, Config.GROUND_Y, -9999.0), 2.0) as Dictionary
+		_check(near_c.is_empty(), "get_nearest_ambient_citizen respects distance radius")
+
+	var ui_layer: Node = bridge.get("ui_layer")
+	if ui_layer != null:
+		ui_layer.call("open_notebook", 5)
+		for f5 in range(3):
+			await get_tree().process_frame
+		_check(bool(ui_layer.get("_notebook").visible) and int(ui_layer.get("_tab_idx")) == 5, "Citizen biography tab (tab index 5) opens cleanly")
+		ui_layer.call("open_citizen", 1)
+		for f6 in range(2):
+			await get_tree().process_frame
+		_check(ui_layer.get("_dialog").talk_panel.visible and bool(ui_layer.get("_dialog").external_mode), "Ambient citizen external talk window opens cleanly")
+		ui_layer.call("open_citizen_bio", 2)
+		for f7 in range(2):
+			await get_tree().process_frame
+		var dlg_n: Node = ui_layer.get("_dialog")
+		dlg_n.set("_bio_chapter_idx", 2)
+		dlg_n.call("refresh_talk", dlg_n.get("_last_menu"))
+		await get_tree().process_frame
+		dlg_n.set("_bio_chapter_idx", 0)
+		dlg_n.call("refresh_talk", dlg_n.get("_last_menu"))
+		await get_tree().process_frame
+		_check(bool(dlg_n.get("_bio_view")) and dlg_n.talk_panel.visible and (dlg_n.get("_last_menu")["profile"] as Dictionary)["bio_chapters"].size() >= 1, "Chapter biography reader renders chapter/status content cleanly")
+		ui_layer.call("close_all")
 	main.queue_free()
 	await get_tree().process_frame

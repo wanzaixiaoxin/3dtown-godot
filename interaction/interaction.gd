@@ -163,6 +163,12 @@ func find_best_interaction() -> Dictionary:
 				best_score = sc_n
 				best = {"kind": "society_actor", "actor_id": str(ns.get("actor_id", "")), "dist": ds_n}
 
+	# 街头普通市民偶遇深聊：仅在长椅/店铺/池塘/动物/具名街坊都不在候选范围时触发，绝不抢占既有交互
+	if best_score < 0.0 and _npcs != null and _npcs.has_method("get_nearest_ambient_citizen"):
+		var near_c: Dictionary = _npcs.get_nearest_ambient_citizen(pos, 2.1)
+		if not near_c.is_empty():
+			best_score = 20.0 - float(near_c.get("dist", 1.0))
+			best = {"kind": "ambient_citizen", "index": int(near_c.get("index", 0)), "name": str(near_c.get("name", "市民")), "dist": float(near_c.get("dist", 1.0))}
 	if best_score < 0.0:
 		for lm in Config.MAP_LANDMARKS:
 			var lp: Vector2 = lm["pos"]
@@ -203,6 +209,8 @@ func _scan_best() -> void:
 		"society_actor":
 			var sn: String = str((Society.actors.get(str(_best["actor_id"]), {}) as Dictionary).get("name", "街坊"))
 			GameState.set_interact_prompt("按 E 与「%s」深聊（倾听/隐情/承诺）" % sn)
+		"ambient_citizen":
+			GameState.set_interact_prompt("按 E 与市民「%s」聊聊（小传与人生故事）" % str(_best.get("name", "")))
 		_:
 			GameState.set_interact_prompt("")
 
@@ -233,6 +241,9 @@ func try_interact() -> bool:
 			return interact_landmark()
 		"society_actor":
 			Society.talk_requested.emit(str(_best["actor_id"]))
+			return true
+		"ambient_citizen":
+			Society.ambient_talk_requested.emit(int(_best.get("index", 0)))
 			return true
 	return false
 

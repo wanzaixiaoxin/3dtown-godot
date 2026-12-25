@@ -1,0 +1,34 @@
+{
+  "key": "named:al_father",
+  "anchor_traits": {
+    "dignity": 0.78,
+    "rule_loyalty": 0.62,
+    "profit_focus": 0.55,
+    "warmth": 0.58
+  },
+  "anchor_behavior": {
+    "social_initiative": 0.42,
+    "wander_tendency": 0.22,
+    "work_ethic": 0.85,
+    "risk_tolerance": 0.22,
+    "frugality": 0.72,
+    "grudge_retention": 0.48,
+    "resilience": 0.45
+  },
+  "invariants": [
+    "保留其核心信念：祖上传下来的招牌不能砸在我手里，守住店就是守住根",
+    "说话口吻与习惯不变：长辈架子端得足，爱说‘我走过的桥比你走过的路还多’‘老祖宗的规矩’，嘴硬但耳根会红"
+  ],
+  "tone_tiers": {
+    "guarded": [
+      "长辈架子端得足，爱说‘我走过的桥比你走过的路还多。"
+    ],
+    "softening": [
+      "长辈架子端得足，爱说‘我走过的桥比你走过的路还多。"
+    ],
+    "familiar": [
+      "长辈架子端得足，爱说‘我走过的桥比你走过的路还多。"
+    ]
+  },
+  "core_knots": []
+}

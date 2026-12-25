@@ -1,6 +1,6 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene format=3 uid="uid://cuc6mgfm62a1s"]
 
-[ext_resource type="Script" path="res://main/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://o4mq1inv4fkc" path="res://main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://city/city.tscn" id="2_city"]
 [ext_resource type="PackedScene" path="res://ground/ground.tscn" id="3_ground"]
 [ext_resource type="PackedScene" path="res://traffic/traffic.tscn" id="4_traffic"]
@@ -11,35 +11,35 @@
 [ext_resource type="PackedScene" path="res://pedestrian/pedestrian.tscn" id="10_pedestrian"]
 [ext_resource type="PackedScene" path="res://scenery/scenery.tscn" id="11_scenery"]
 [ext_resource type="PackedScene" path="res://npc/npc.tscn" id="12_npc"]
+[ext_resource type="PackedScene" path="res://collision/collision.tscn" id="13_collision"]
 [ext_resource type="PackedScene" path="res://interaction/interaction.tscn" id="13_int"]
 [ext_resource type="PackedScene" path="res://inspector/npc_inspector.tscn" id="14_insp"]
-[ext_resource type="PackedScene" path="res://collision/collision.tscn" id="13_collision"]
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1789225933]
 script = ExtResource("1_main")
 
-[node name="Ground" parent="." instance=ExtResource("3_ground")]
+[node name="Ground" parent="." unique_id=1502998894 instance=ExtResource("3_ground")]
 
-[node name="City" parent="." instance=ExtResource("2_city")]
+[node name="City" parent="." unique_id=660601126 instance=ExtResource("2_city")]
 
-[node name="PedestrianStreet" parent="." instance=ExtResource("10_pedestrian")]
+[node name="PedestrianStreet" parent="." unique_id=66930823 instance=ExtResource("10_pedestrian")]
 
-[node name="Scenery" parent="." instance=ExtResource("11_scenery")]
+[node name="Scenery" parent="." unique_id=544881048 instance=ExtResource("11_scenery")]
 
-[node name="Traffic" parent="." instance=ExtResource("4_traffic")]
+[node name="Traffic" parent="." unique_id=1639957563 instance=ExtResource("4_traffic")]
 
-[node name="NPCs" parent="." instance=ExtResource("12_npc")]
+[node name="NPCs" parent="." unique_id=1839489040 instance=ExtResource("12_npc")]
 
-[node name="Lights" parent="." instance=ExtResource("5_lights")]
+[node name="Lights" parent="." unique_id=1317483044 instance=ExtResource("5_lights")]
 
-[node name="Player" parent="." instance=ExtResource("8_player")]
+[node name="Player" parent="." unique_id=1312621574 instance=ExtResource("8_player")]
 
-[node name="CameraRig" parent="." instance=ExtResource("6_camera")]
+[node name="CameraRig" parent="." unique_id=1375978796 instance=ExtResource("6_camera")]
 
-[node name="Collision" parent="." instance=ExtResource("13_collision")]
+[node name="Collision" parent="." unique_id=67332641 instance=ExtResource("13_collision")]
 
-[node name="Interaction" parent="." instance=ExtResource("13_int")]
+[node name="Interaction" parent="." unique_id=1005412399 instance=ExtResource("13_int")]
 
-[node name="HUD" parent="." instance=ExtResource("7_hud")]
+[node name="HUD" parent="." unique_id=609734331 instance=ExtResource("7_hud")]
 
-[node name="NPCInspector" parent="." instance=ExtResource("14_insp")]
+[node name="NPCInspector" parent="." unique_id=1970715635 instance=ExtResource("14_insp")]

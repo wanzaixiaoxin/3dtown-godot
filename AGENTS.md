@@ -27,3 +27,7 @@
 - `society/bridge/`、`society/ui/`（3D 实景与表现层，与纯逻辑隔离）
 
 详细 Schema、接口签名与新增内容步骤见 **`society/AGENTS.md`**。
+
+## 人物传记约定
+- 传记正文只存独立 `.md` 文件（`biographies/books/`），无任何代码生成传记或种子模板稿，**不写进 `.gd` 代码、不用代码模板生成传记**。
+- 传记由大模型按规则离线写作：`./bio.bat --status` 查进度、`./bio.bat --workers 6` 断点续写、`./bio.bat --verify` 严格验收（主要人物 ≥20 万字、市民 ≥5 万字非空白正文）。规则见 `biographies/rules/writing_rules.md`。

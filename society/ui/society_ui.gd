@@ -1,4 +1,4 @@
-# ref: GF10 | 街坊与治理手账主界面：5 大页签（街坊名录 / 政策议事 / 承诺账本 / 关系星图 / 故事信箱与离任回响）+ 深聊/议事弹窗
+# ref: GF10 | 街坊与治理手账主界面：6 大页签（街坊名录 / 政策议事 / 承诺账本 / 关系星图 / 故事信箱与离任回响 / 市民小传）+ 深聊/议事弹窗
 extends CanvasLayer
 
 const DialogUI = preload("res://society/ui/society_dialog_ui.gd")
@@ -20,9 +20,10 @@ var _dialog: Control = null
 
 var _tab_idx: int = 0
 var _selected_actor: String = "eg_zhang"
+var _selected_citizen: int = 0
 var _farewell_preview: Dictionary = {}
 var _strip_accum: float = 0.0
-var _tab_titles: Array[String] = ["街坊名录", "政策与议事", "承诺账本", "关系星图", "故事信箱与回响"]
+var _tab_titles: Array[String] = ["街坊名录", "政策与议事", "承诺账本", "关系星图", "故事信箱与回响", "市民小传"]
 
 
 func setup(bridge_ref: Node3D) -> void:
@@ -244,6 +245,40 @@ func close_all() -> void:
 	_sync_modal()
 
 
+func open_citizen(index: int) -> void:
+	var npc_node: Node = _npc_node()
+	if npc_node == null:
+		return
+	_notebook.visible = false
+	_dialog.open_external(index, Callable(npc_node, "get_citizen_talk_menu"), Callable(npc_node, "citizen_talk_action"))
+	_sync_modal()
+
+
+func _npc_node() -> Node:
+	if _bridge != null and _bridge.get_parent() != null:
+		var n: Node = _bridge.get_parent().get_node_or_null("NPCs")
+		if n != null:
+			return n
+	var main: Node = get_tree().current_scene
+	if main != null:
+		return main.get_node_or_null("NPCs")
+	return null
+
+
+func open_named_bio(actor_id: String) -> void:
+	open_talk(actor_id)
+	_dialog.set("_bio_view", true)
+	_dialog.set("_bio_chapter_idx", 0)
+	_dialog.call("refresh_talk", _dialog.get("_last_menu"))
+
+
+func open_citizen_bio(index: int) -> void:
+	open_citizen(index)
+	_dialog.set("_bio_view", true)
+	_dialog.set("_bio_chapter_idx", 0)
+	_dialog.call("refresh_talk", _dialog.get("_last_menu"))
+
+
 func open_talk(actor_id: String) -> void:
 	if actor_id == "":
 		return
@@ -310,6 +345,7 @@ func _rebuild_tab() -> void:
 		2: _build_promises_tab()
 		3: _build_graph_tab()
 		4: _build_story_tab()
+		5: _build_citizens_tab()
 
 
 # 页签 1：街坊名录
@@ -366,6 +402,11 @@ func _build_actors_tab() -> void:
 			rv.add_child(_lbl("已洞悉隐情：\n" + "；".join(c["secrets"]), 13, Color(1.0, 0.78, 0.56)))
 		else:
 			rv.add_child(_lbl("隐情线索：" + str(c["secret_hint"]), 13, Color(0.68, 0.74, 0.8)))
+		if int(c.get("bio_total_chars", 0)) > 0:
+			var ch_n: int = (c.get("bio_chapters", []) as Array).size()
+			var st_s: String = "已完稿达标" if bool(c.get("bio_complete", false)) else ("LLM 传记写作中" if str(c.get("bio_source", "pending")) == "llm" else "离线传记排队创作中")
+			rv.add_child(_lbl("传记文件状态：%s ｜ 当前正文 %d 字 / 目标 %d 字（%d 章）" % [st_s, int(c.get("bio_total_chars", 0)), int(c.get("bio_min_chars", 200000)), ch_n], 12, Color(0.76, 0.85, 0.92)))
+			rv.add_child(_btn("打开长篇传记阅读器（章节目录 · 正文 %d 字）" % int(c.get("bio_total_chars", 0)), func() -> void: open_named_bio(_selected_actor), false, 42.0))
 		rv.add_child(_btn("传送到他身边见面（切第一人称）", func() -> void: _goto_actor(_selected_actor), false, 44.0))
 		rv.add_child(_btn("立即与他深聊（进入私聊界面）", func() -> void: open_talk(_selected_actor), false, 44.0))
 
@@ -375,6 +416,107 @@ func _goto_actor(aid: String) -> void:
 		GameState.set_view(GameState.ViewMode.FP)
 	close_all()
 	_bridge.call("teleport_player_near_actor", aid, _bridge.get_parent().get_node_or_null("Player"))
+
+
+# 页签 6：市民小传（48 位街头市民小传档案与日常行为观察入口）
+func _build_citizens_tab() -> void:
+	var npc_node: Node = _npc_node()
+	if npc_node == null or not npc_node.has_method("get_citizen_count"):
+		_content.add_child(_lbl("当前场景未加载街头市民节点。", 14))
+		return
+	var total: int = int(npc_node.call("get_citizen_count"))
+	var top_c := _card_panel(_content)
+	top_c.add_child(_lbl("街头市民小传库（%d 位）" % total, 18, Color(1.0, 0.86, 0.56)))
+	top_c.add_child(_lbl("这 %d 位在街上走动的居民、店主与行旅，每个人都有独立小传。小传推导出的行为权重决定了他在街上是更爱逛铺子、攀谈、坐下歇脚还是快步赶路。点左侧选人，可传送过去观察他的日常。" % total, 13, Color(0.8, 0.85, 0.9)))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.custom_minimum_size = Vector2(0, 460)
+	_content.add_child(hb)
+
+	var left_p := PanelContainer.new()
+	left_p.custom_minimum_size = Vector2(330, 0)
+	left_p.add_theme_stylebox_override("panel", _sbox(Color(0.11, 0.13, 0.17)))
+	left_p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hb.add_child(left_p)
+	var lv_outer := VBoxContainer.new()
+	lv_outer.add_theme_constant_override("separation", 6)
+	left_p.add_child(lv_outer)
+	lv_outer.add_child(_lbl("选择一位市民：", 13, Color(0.8, 0.86, 0.92), false))
+	var sc_l := ScrollContainer.new()
+	sc_l.custom_minimum_size = Vector2(0, 400)
+	sc_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv_outer.add_child(sc_l)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 3)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc_l.add_child(lv)
+	var ids: Array = npc_node.call("get_citizen_ids") as Array
+	for idx_it in ids:
+		var ci: int = int(idx_it)
+		var brief: Dictionary = npc_node.call("get_citizen_brief", ci) as Dictionary
+		if brief.is_empty():
+			continue
+		var lbl_b: String = "%s · %s" % [str(brief["name"]), str(brief["doing"])]
+		var b := _btn(lbl_b, func() -> void: _selected_citizen = ci; _schedule_rebuild(), false, 32.0)
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if ci == _selected_citizen:
+			b.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
+		lv.add_child(b)
+
+	var right_p := PanelContainer.new()
+	right_p.add_theme_stylebox_override("panel", _sbox(Color(0.12, 0.14, 0.19)))
+	right_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hb.add_child(right_p)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 7)
+	right_p.add_child(rv)
+	if _selected_citizen < 0 or _selected_citizen >= total:
+		_selected_citizen = int(ids[0]) if not ids.is_empty() else 0
+	var sel: Dictionary = npc_node.call("get_citizen_brief", _selected_citizen) as Dictionary
+	if not sel.is_empty():
+		rv.add_child(_lbl("%s  ·  此刻%s" % [str(sel["name"]), str(sel["doing"])], 17, Color(1.0, 0.86, 0.58)))
+		rv.add_child(_lbl("行为倾向：" + str(sel["behavior_summary"]), 13, Color(0.75, 0.93, 0.82)))
+		rv.add_child(_btn("传送到他附近看看他的日常行为（切第一人称）", func() -> void: _goto_citizen(_selected_citizen), false, 40.0))
+		rv.add_child(_btn("立即与他聊聊（小传口吻 / 听人生故事）", func() -> void: open_citizen(_selected_citizen), false, 40.0))
+		rv.add_child(_btn("阅读长篇传记（正文 %d / %d 字 · 章节目录阅读器）" % [int(sel.get("bio_total_chars", 0)), int(sel.get("bio_min_chars", 50000))], func() -> void: open_citizen_bio(_selected_citizen), false, 42.0))
+		var rscroll := ScrollContainer.new()
+		rscroll.custom_minimum_size = Vector2(0, 180)
+		rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		rscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rv.add_child(rscroll)
+		var rtext_v := VBoxContainer.new()
+		rtext_v.add_theme_constant_override("separation", 6)
+		rtext_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rscroll.add_child(rtext_v)
+		rtext_v.add_child(_lbl("【传记节选 · 已写正文 %d 字；点击上方按钮进入章节目录阅读器】" % int(sel.get("bio_total_chars", 0)), 12, Color(0.96, 0.8, 0.56)))
+		rtext_v.add_child(_lbl(str(sel.get("bio_preview", "")) + "……", 13, Color(0.9, 0.92, 0.94)))
+		rtext_v.add_child(_lbl("【小传如何驱动他的行为】", 13, Color(0.96, 0.8, 0.56)))
+		for basis_s in (sel.get("bio_basis", []) as Array):
+			rtext_v.add_child(_lbl("· " + str(basis_s), 12, Color(0.76, 0.86, 0.95)))
+
+
+func _goto_citizen(ci: int) -> void:
+	var npc_node: Node = _npc_node()
+	var player: CharacterBody3D = (_bridge.get_parent().get_node_or_null("Player") if _bridge != null and _bridge.get_parent() != null else null) as CharacterBody3D
+	if npc_node == null or player == null:
+		return
+	var brief: Dictionary = npc_node.call("get_citizen_brief", ci) as Dictionary
+	if brief.is_empty():
+		return
+	var pos: Vector3 = brief["pos"] as Vector3
+	var stand: Vector3 = pos + Vector3(1.8, 0.0, 0.0)
+	for off in [Vector3(1.8, 0, 0), Vector3(-1.8, 0, 0), Vector3(0, 0, 1.8), Vector3(0, 0, -1.8), Vector3(2.4, 0, 1.2)]:
+		var c: Vector3 = pos + (off as Vector3)
+		if Placement.is_free_actor(Placement.box_at(Vector3(c.x, Config.GROUND_Y + 0.9, c.z), Vector3(0.6, 1.8, 0.6))):
+			stand = c
+			break
+	if GameState.view_mode != GameState.ViewMode.FP:
+		GameState.set_view(GameState.ViewMode.FP)
+	close_all()
+	player.teleport_to(Vector3(stand.x, Config.GROUND_Y + 0.12, stand.z), Vector3(pos.x, Config.GROUND_Y + 1.25, pos.z))
 
 
 # 页签 2：政策与议事

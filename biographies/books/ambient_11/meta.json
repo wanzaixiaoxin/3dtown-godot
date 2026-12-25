@@ -1,0 +1,46 @@
+{
+  "key": "ambient:11",
+  "group": "ambient",
+  "id": "11",
+  "index": 11,
+  "name": "孙海生",
+  "book_title": "布尺量一生",
+  "target_min_chars": 50000,
+  "total_chars": 64934,
+  "planned_chapters": 11,
+  "done_chapters": 4,
+  "complete": true,
+  "session_id": "session_1ffd8d20-ee6d-4bbd-8e23-78281457fc25",
+  "session_chars": 64934,
+  "chapters": [
+    {
+      "no": 1,
+      "title": "老宅门里的纱支声",
+      "summary": "1980年孙海生生于皖南徽派老宅，父亲孙守拙严守布价与尺头，母亲汪桂枝勤俭持家；他因调换一匹受潮布与父亲冲突，初次懂得口碑比一时生意更重。",
+      "file": "biography.md",
+      "chars": 12395
+    },
+    {
+      "no": 2,
+      "title": "程师傅的账本与花样",
+      "summary": "1995年孙海生随父亲赴县城布行，拜程鹤年为师学验布、掌账和人情；他偷省验布工序险些收进疵布，又在师傅与同乡帮扶下补过，初识行业门槛。",
+      "file": "biography.md",
+      "chars": 14547
+    },
+    {
+      "no": 3,
+      "title": "红绸喜字与仓单阴影",
+      "summary": "孙海生与裁缝女儿林秀兰相恋成婚，女儿孙芽出生后开支骤增；2008年他不顾父亲与妻劝阻，借钱南下囤进一批面料，批发行情骤变，货款与仓租同时压顶。",
+      "file": "biography.md",
+      "chars": 19943
+    },
+    {
+      "no": 4,
+      "title": "二十八岁的仓库地板",
+      "summary": "囤货亏本后孙海生睡进旧仓库，面对债主上门与妻女离散危机；守夜老秦给他热饭，供应商沈敬亭宽限货款，他变卖存货还清大头，从此先看风险再谈野心。",
+      "file": "biography.md",
+      "chars": 18049
+    }
+  ],
+  "updated_at": "2026-12-25 10:46:20"
+}

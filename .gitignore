@@ -10,3 +10,7 @@ proof/
 
 # PC / 导出构建目录
 build/
+
+# 大模型离线传记写作会话工作区与运行日志（传记正文 .md 本身纳入版本管理）
+.bio_runtime/
+.bio_work/
