@@ -439,6 +439,57 @@ func _run_suite() -> void:
 		_player.teleport_to(Config.PLAYER_SPAWN, Config.PLAYER_LOOK)
 		await get_tree().process_frame
 
+	# 15. 过山车列车：动态 5 节编组与 20 名乘客沿闭合轨道真实行驶（非静态装饰方块）
+	var city_node: Node3D = _main.get_node("City") as Node3D
+	var coaster: Node3D = city_node.get_node_or_null("CoasterTrain") as Node3D
+	_check(coaster != null and int(coaster.get("car_count")) == 5, "Coaster train node present with 5-car consist")
+	if coaster != null:
+		var track_len: float = float(coaster.get("track_length"))
+		_check(track_len > 60.0, "Coaster track arc-length table built (len=%.1f)" % track_len)
+		var pos0: Vector3 = coaster.call("car_world_position", 0) as Vector3
+		for cs0 in range(40):
+			coaster.call("_step_coaster", 0.05)
+		var pos1: Vector3 = coaster.call("car_world_position", 0) as Vector3
+		var min_v: float = 99.0
+		var max_v: float = 0.0
+		for cs in range(400):
+			coaster.call("_step_coaster", 0.05)
+			var sv: float = float(coaster.get("speed"))
+			min_v = minf(min_v, sv)
+			max_v = maxf(max_v, sv)
+		_check(pos0.distance_to(pos1) > 12.0 and min_v >= 5.9 and max_v <= 18.6, "Coaster train moves continuously along loop within speed bounds (moved2s=%.1f v=[%.1f,%.1f])" % [pos0.distance_to(pos1), min_v, max_v])
+		var bogie_ok: bool = true
+		for ci in range(5):
+			var cp: Vector3 = coaster.call("car_world_position", ci) as Vector3
+			if cp.y < 1.5:
+				bogie_ok = false
+		_check(bogie_ok, "All 5 coaster cars ride elevated above track supports clearance")
+		var t_mm: MultiMesh = (coaster.get("_torso_mm") as MultiMesh)
+		_check(t_mm != null and t_mm.instance_count == 20, "Coaster carries 20 passenger riders across cars")
+		var p_a: Vector3 = coaster.call("car_world_position", 0) as Vector3
+		for cn in range(4):
+			coaster.call("_step_coaster", 0.05)
+		var p_b: Vector3 = coaster.call("car_world_position", 0) as Vector3
+		var cxf: Transform3D = coaster.call("car_transform", 0) as Transform3D
+		var nose_dir: Vector3 = (-cxf.basis.z).normalized()
+		var move_dir: Vector3 = (p_b - p_a).normalized()
+		_check(nose_dir.dot(move_dir) > 0.95, "Coaster car nose (-Z headlights) points along direction of travel (dot=%.3f)" % nose_dir.dot(move_dir))
+
+	# 16. 摩天轮动态旋转：轮盘与座舱同步绕轴公转，座舱保持水平不翻转
+	var ferris: Node3D = city_node.get_node_or_null("FerrisWheel") as Node3D
+	_check(ferris != null and float(ferris.get("rotation_speed")) > 0.05, "FerrisWheel dynamic node present with positive rotation speed")
+	if ferris != null:
+		var cb0_before: Vector3 = (ferris.call("cabin_transform", 0) as Transform3D).origin
+		for fs in range(60):
+			ferris.call("_step_ferris", 0.05)
+		var cb0_after_xf: Transform3D = ferris.call("cabin_transform", 0) as Transform3D
+		var cb0_after: Vector3 = cb0_after_xf.origin
+		_check(cb0_before.distance_to(cb0_after) > 3.0, "Ferris wheel cabins orbit around hub over time (moved3s=%.2fm)" % cb0_before.distance_to(cb0_after))
+		_check(absf(cb0_after_xf.basis.y.y - 1.0) < 0.001 and absf(cb0_after_xf.basis.x.y) < 0.001, "Ferris wheel cabin stays upright (gravity-level, no tumbling)")
+		# 座舱挂点与轮盘旋转后的半径挂点重合校验（轮盘局部转 +Z angle，座舱世界局部也在同一挂点）
+		var rim_r: float = Vector2(cb0_after.x, cb0_after.y).length()
+		_check(absf(rim_r - float(ferris.get("radius"))) < 0.02, "Ferris cabin stays attached to rim radius (r=%.2f)" % rim_r)
+
 	# 恢复视角 TOP 避免鼠标捕获状态残留
 	GameState.set_view(GameState.ViewMode.TOP)
 	_check(GameState.view_mode == GameState.ViewMode.TOP, "Restored to TOP view after interaction tests")

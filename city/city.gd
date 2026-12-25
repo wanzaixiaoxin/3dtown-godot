@@ -46,6 +46,7 @@ var _win_tex: Dictionary = {}
 var _lit_mats: Array[StandardMaterial3D] = []
 var _amusement_glow_mat: ShaderMaterial
 var _amusement_lights: Array[OmniLight3D] = []
+var _coaster_train: Node3D = null
 var _window_quads: int = 0
 
 
@@ -445,38 +446,25 @@ func _sunburst(center: Vector3, radius: float) -> void:
 
 
 func _build_ferris_wheel(c: Vector3) -> void:
+	# 静态部分保留 A 字支架与主轴；旋转轮盘、霓虹外圈与悬挂座舱交由动态节点每帧驱动
 	var steel: Geo = _g("trim")
 	steel.color = Color(0.70, 0.78, 0.75, 1.0)
-	var cabins: Geo = _g("roof")
 	var glow: Geo = _g("amusement_glow")
 	var hub: Vector3 = c + Vector3(0.0, 18.0, 0.0)
-	var radius: float = 13.0
-	for depth in [-0.8, 0.8]:
-		for i in range(48):
-			var a0: float = TAU * float(i) / 48.0
-			var a1: float = TAU * float(i + 1) / 48.0
-			_rod(steel, hub + Vector3(cos(a0) * radius, sin(a0) * radius, float(depth)),
-				hub + Vector3(cos(a1) * radius, sin(a1) * radius, float(depth)), 0.11)
-			var palette: Array[Color] = [Color(1.0, 0.48, 0.28, 1.0), Color(1.0, 0.78, 0.38, 1.0), Color(0.28, 0.86, 0.66, 1.0)]
-			glow.color = palette[(i / 8) % palette.size()]
-			_rod(glow,
-				hub + Vector3(cos(a0) * radius, sin(a0) * radius, float(depth) + 0.12),
-				hub + Vector3(cos(a1) * radius, sin(a1) * radius, float(depth) + 0.12), 0.055)
-	for i in range(16):
-		var a: float = TAU * float(i) / 16.0
-		var rim: Vector3 = hub + Vector3(cos(a) * radius, sin(a) * radius, 0.0)
-		_rod(steel, hub, rim, 0.075)
-		_rod(steel, rim + Vector3(0.0, 0.0, -0.8), rim + Vector3(0.0, -1.5, 0.0), 0.045)
-		cabins.color = Color(0.86, 0.42, 0.38, 1.0) if i % 2 == 0 else Color(0.30, 0.68, 0.62, 1.0)
-		cabins.box(rim + Vector3(0.0, -2.0, 0.0), Vector3(1.6, 1.5, 1.5))
-		glow.color = Color(1.0, 0.78, 0.30, 1.0)
-		glow.box(rim + Vector3(0.0, -2.80, 0.0), Vector3(1.25, 0.10, 1.10))
 	for side in [-1.0, 1.0]:
 		for depth in [-1.8, 1.8]:
 			_rod(steel, c + Vector3(float(side) * 6.0, 0.2, float(depth)), hub + Vector3(0.0, 0.0, float(depth)), 0.22)
-	steel.rod(hub, Vector3.BACK, 0.55, 2.4, 16)
+	steel.rod(hub, Vector3.BACK, 0.55, 2.6, 16)
 	glow.color = Color(1.0, 0.36, 0.68, 1.0)
-	glow.ellipsoid(hub + Vector3(0.0, 0.0, 1.3), Vector3(0.65, 0.65, 0.35), 12, 6)
+	glow.ellipsoid(hub + Vector3(0.0, 0.0, 1.45), Vector3(0.65, 0.65, 0.35), 12, 6)
+
+	var fw_scr: Script = load("res://city/ferris_wheel.gd") as Script
+	if fw_scr != null:
+		var fw: Node3D = fw_scr.new() as Node3D
+		fw.name = "FerrisWheel"
+		add_child(fw)
+		fw.position = hub
+		fw.call("setup_wheel", 13.0)
 
 
 func _coaster_point(c: Vector3, angle: float) -> Vector3:
@@ -504,11 +492,16 @@ func _build_roller_coaster(c: Vector3) -> void:
 			_rod(track, p0 - side, p0 + side, 0.065)
 		if i % 8 == 0:
 			_rod(support, Vector3(p0.x, 0.15, p0.z), p0, 0.13)
-	var train: Geo = _g("roof")
-	for i in range(4):
-		var p: Vector3 = _coaster_point(c, 0.65 + float(i) * 0.09)
-		train.color = Color(0.95, 0.72, 0.12, 1.0) if i == 0 else Color(0.82, 0.12, 0.24, 1.0)
-		train.box(p + Vector3(0.0, 0.65, 0.0), Vector3(1.35, 1.0, 1.8))
+	# 动态过山车列车（5 节车厢 + 乘客沿闭合轨道行驶；替代旧版固定不动的 4 个方块）
+	var pts: Array[Vector3] = []
+	for i in range(720):
+		pts.append(_coaster_point(c, TAU * float(i) / 720.0))
+	var ct_scr: Script = load("res://city/coaster_train.gd") as Script
+	if ct_scr != null:
+		_coaster_train = ct_scr.new() as Node3D
+		_coaster_train.name = "CoasterTrain"
+		add_child(_coaster_train)
+		_coaster_train.call("setup_coaster", pts)
 
 
 func _build_workshop(rng: RandomNumberGenerator, c: Vector3) -> void:
