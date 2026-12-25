@@ -51,7 +51,7 @@ func _build_anim_map(file: String) -> void:
 		elif low.ends_with("walk"):
 			anim_map["walk"] = a
 		elif low.ends_with("standing"):
-			anim_map["standing"] = a
+			pass  # Man_Standing 是起身动作，不作为站立待机循环播放
 		elif low.ends_with("sitting"):
 			anim_map["sitting"] = a
 	if not anim_map.has("standing") and anim_map.has("idle"):

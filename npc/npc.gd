@@ -12,6 +12,8 @@ const _ANIMAL = preload("res://npc/animal_style.gd")
 const BIO_ENGINE = preload("res://society/biography/bio_engine.gd")
 const BIO_LIBRARY = preload("res://society/biography/bio_library.gd")
 const ACTOR_STATE = preload("res://society/characters/actor_state.gd")
+const STREET_LIFE = preload("res://npc/street_life.gd")
+const StreetBubbles = preload("res://npc/street_bubbles.gd")
 
 @onready var _real_humans: Node3D = $RealHumans
 @onready var _real_animals: Node3D = $RealAnimals
@@ -40,18 +42,18 @@ const TOP_MAX_VISIBLE_HUMANS: int = 3
 const LANE_HALF: float = 4.2
 const STREET_Z_MIN: float = -170.0
 const STREET_Z_MAX: float = 170.0
-# 骑楼样板段是相机主要看的区域：行人优先聚在这里，否则 48 人散在 340m 长的街上，
-# 镜头里永远只有两三个人。
-const HOT_Z_MIN: float = -118.0
-const HOT_Z_MAX: float = 40.0
+# 主街生活热区：玩家出生在 z=160 望向 z=85，商铺与骑楼贯穿 z∈[-115,175]；热区须覆盖整条商铺走廊
+const HOT_Z_MIN: float = -108.0
+const HOT_Z_MAX: float = 170.0
 # 主干道（半宽 7m）外侧路肩：外侧车道占 4.3~6.2m，路肩 6.3~6.9m 正好走人
 const ROAD_EDGE: float = 6.6
 # 坐姿实测（tools 探针）：髋关节 y=0.461、膝 y=0.475、脚 y=0.019，
 # 小腿在节点原点后方 0.014m。所以椅面顶高 0.365（大腿底面约 0.37）、节点放在椅心前 0.30m。
 # 坐姿骨骼实测：髋部局部 y=0.392~0.407、z=-0.214；脚底局部 y=0.019、z=-0.014。
-# 铺装面 y=0.048、椅面顶 y=0.365：SIT_LIFT=0.03 使脚底落 0.049m（贴石板）且髋部在 0.42m 落座椅面。
+# 骨骼探针实测（1.70m 身高）：坐姿片段 0.5s 后髋部已稳定在局部 y≈0.39、z≈-0.21，脚底 y≈0.048。
+# 椅面顶 0.365、铺装面 0.048：SIT_LIFT=0.03 使脚底正好踩铺装，髋部落座椅面；SIT_FORWARD=0.25 使鞋尖落在座板前沿之外且臀部稳落椅面。
 const SIT_LIFT: float = 0.03
-const SIT_FORWARD: float = 0.28
+const SIT_FORWARD: float = 0.25
 
 # 四城门（与网页版 town.config.json 一致）：北 / 南 / 东 / 西
 const GATES = [
@@ -107,6 +109,12 @@ var _last_dt: float = 1.0 / 60.0
 var _top_vis_timer: float = 0.0
 var _top_vis_set: Dictionary = {}
 var _ped_xz_cache: PackedVector2Array = PackedVector2Array()
+var _life_rng := RandomNumberGenerator.new()
+var _life_ready: bool = false
+var _prop_mm: MultiMeshInstance3D = null
+var _mm_res: MultiMesh = null
+var _bubbles_layer: CanvasLayer = null
+var _keeper_by_shop: Dictionary = {}
 
 
 func _ready() -> void:
@@ -119,6 +127,10 @@ func _ready() -> void:
 	_build_critters()
 	_player_ref = get_parent().get_node_or_null("Player") as CharacterBody3D
 	_build_real_npcs()
+	_life_rng.seed = int(Config.CITY_SEED) + 4242
+	_init_life_profiles()
+	_build_carry_props_mm()
+	_build_bubbles_layer()
 	_sync_all()
 
 
@@ -254,14 +266,18 @@ func _anim_map(ap: AnimationPlayer, file: String) -> Dictionary:
 		elif low.ends_with("run"):
 			m["run"] = a
 		elif low.ends_with("standing"):
-			m["standing"] = a
+			# 注意：GLB 里的 Man_Standing/Female_Standing 是「从坐姿起身」的 0.88s 片段，绝不是站立待机！
+			m["stand_up"] = a
 		elif low.ends_with("clapping"):
 			m["clapping"] = a
 		elif low.ends_with("sitting"):
 			m["sitting"] = a
 		var an: Animation = ap.get_animation(a)
-		if an != null and an.loop_mode == Animation.LOOP_NONE:
+		if an != null and an.loop_mode == Animation.LOOP_NONE and not low.ends_with("standing"):
 			an.loop_mode = Animation.LOOP_LINEAR
+	# 站立待机统一用平静的 idle（不用起身片段），避免假悬空坐下与假鼓掌
+	if m.has("idle"):
+		m["standing"] = m["idle"]
 	if not m.has("walk") and m.has("run"):
 		m["walk"] = m["run"]
 	if m.size() > 0:
@@ -279,22 +295,18 @@ func _play_human_anim(h: Dictionary, info: Dictionary) -> void:
 	var st: String = str(h["state"])
 	if st == "sit":
 		clip_key = "sitting"
-	elif st == "hail":
-		clip_key = "standing"
-		speed = float(h.get("idle_speed", 1.0))
+	elif st == "get_up":
+		clip_key = "stand_up"
+		speed = 1.0
 	elif bool(h["moving"]):
 		clip_key = "walk"
 		var rs: float = float(h.get("real_speed", float(h["speed"])))
 		var wref: float = float(HUMAN_WALK_REF.get(str(info.get("file", "")), 1.55)) * float(h.get("scale", 1.0))
 		speed = clampf(rs / wref, 0.55, 1.6)
-	elif st == "chat":
-		# 交谈：自然站姿交替 + 各人相位错开，不再高频拍手鼓掌
-		clip_key = "standing" if fmod(_time * 0.14 + float(h["phase"]), 1.0) < 0.5 else "idle"
-		speed = float(h.get("idle_speed", 1.0))
-	elif st == "browse" or st == "greet":
-		clip_key = "standing" if fmod(_time * 0.19 + float(h["phase"]), 1.0) < 0.5 else "idle"
-		speed = float(h.get("idle_speed", 1.0))
 	else:
+		# 全部原地站姿（聊天/看橱窗/驻足/店主招呼）统一用平静呼吸 idle：
+		# 不用 Clapping 鼓掌，也不用 Man_Standing（那其实是起身动作）。
+		clip_key = "idle"
 		speed = float(h.get("idle_speed", 1.0))
 	if not m.has(clip_key):
 		clip_key = "idle"
@@ -302,16 +314,22 @@ func _play_human_anim(h: Dictionary, info: Dictionary) -> void:
 		return
 	var clip: String = str(m[clip_key])
 	if clip_key == "sitting":
-		# 坐稳段（1.2s 处髋部已降至 ~0.40m 并保持）用 speed_scale=0 定格。
-		# 实测本引擎 4.8 构建中 ap.pause() 会把 current_animation 清空为 ""，导致每帧重播抖动；speed_scale=0 保持不变。
+		# 坐姿必须 0 交叉淡入再定格：play(clip, 0.15) 后立即 speed_scale=0 会把混合冻在 0%（人还在站着却悬在椅子上方）。
 		if ap.current_animation != clip:
-			ap.play(clip, 0.15)
+			ap.play(clip, 0.0)
 			ap.seek(1.2, true)
 		ap.speed_scale = 0.0
 		return
+	if clip_key == "stand_up":
+		# 真正的起身片段只在起身时从头播一次（LOOP_NONE），播完由 get_up 状态计时切回走路/待机
+		if ap.current_animation != clip:
+			ap.play(clip, 0.0)
+			ap.seek(0.0, true)
+		ap.speed_scale = 1.0
+		return
 	if ap.current_animation != clip:
 		ap.play(clip, 0.35)
-		if clip_key == "idle" or clip_key == "standing":
+		if clip_key == "idle":
 			var an: Animation = ap.get_animation(clip)
 			if an != null and an.length > 0.5:
 				var off_t: float = fposmod(float(h["phase"]) * 0.73 + float(h["id"]) * 0.41, an.length * 0.85)
@@ -482,11 +500,7 @@ func _build_humans() -> void:
 	for k in range(Config.NPC_FLOW_POOL):
 		var index: int = Config.NPC_VILLAGER_COUNT + k
 		var hf: Dictionary = _add_human("flow", index, Config.NPC_SPEED)
-		if k < Config.NPC_FLOW_INITIAL:
-			_place_on_street(hf)
-		else:
-			_enter_route(hf, index)
-			hf["active"] = false
+		_place_on_street(hf)
 
 
 # ---------------------------------------------------------------------------
@@ -547,13 +561,30 @@ func _behavior_summary_text(b: Dictionary) -> String:
 
 
 func citizen_doing_text(h: Dictionary) -> String:
-	match str(h.get("state", "")):
+	if bool(h.get("indoors", false)):
+		return "正在家里或店里屋内歇着/办事"
+	var st_now: String = str(h.get("state", ""))
+	var tk: Dictionary = h.get("task", {}) as Dictionary
+	if not tk.is_empty() and st_now in ["to_task", "task_do", "entering"]:
+		var si_t: int = int(tk.get("shop", -1))
+		var shop_nm: String = str(Config.SHOP_NAMES[int(_shops[si_t]["type"]) % Config.SHOP_NAMES.size()]) if si_t >= 0 and si_t < _shops.size() else "铺子"
+		match str(tk.get("kind", "")):
+			"buy": return "正去「%s」买货置办东西" % shop_nm
+			"tea": return "正要去「%s」喝茶歇脚" % shop_nm
+			"fetch_box": return "正去「%s」取货准备搬运" % shop_nm
+			"deliver_box": return "正扛着货箱给「%s」送货" % shop_nm
+			"visit_friend": return "正去找熟人朋友串门聊天"
+			"enter_home": return "正往家里走准备进屋" if st_now == "to_task" else "正要跨进家门进屋"
+			"enter_shop_inn": return "正往客栈走去投宿"
+			"keeper_visit": return "正出门去邻店串门"
+	match st_now:
 		"stroll": return "在街上散步闲逛"
 		"walk": return "正赶路进城/过街"
 		"to_shop": return "正走去店铺看看货"
 		"browse": return "正在橱窗前挑选东西"
 		"to_bench": return "正走去长椅歇脚"
 		"sit": return "坐在长椅上歇脚晒太阳"
+		"get_up": return "正从长椅上起身"
 		"to_chat": return "正迎上去找熟人搭话"
 		"chat": return "正和街坊站着聊天"
 		"greet": return "正驻足看街景与橱窗"
@@ -769,11 +800,11 @@ func citizen_talk_action(index: int, action_id: String) -> Dictionary:
 	return {"ok": true, "text": text_s, "trace": trace, "menu": get_citizen_talk_menu(index)}
 
 
-# 开局把已经在街上的人放到随机位置：85% 落在骑楼样板段
-func _street_z(hot_ratio: float) -> float:
-	if randf() < hot_ratio:
-		return randf_range(HOT_Z_MIN, HOT_Z_MAX)
-	return randf_range(STREET_Z_MIN, STREET_Z_MAX)
+# 开局把已经在街上的人放到随机位置：75% 落在主街核心 [-50,164]（含骑楼与南段商业街），25% 在北段
+func _street_z(_hot_ratio: float) -> float:
+	if randf() < 0.75:
+		return randf_range(-50.0, 164.0)
+	return randf_range(-108.0, -50.0)
 
 
 func _place_on_street(h: Dictionary) -> void:
@@ -868,6 +899,9 @@ func _exit_path(gi: int, lane_x: float, from: Vector2, use_gate: bool) -> Array:
 
 
 func _enter_route(h: Dictionary, index: int) -> void:
+	if h.has("life"):
+		(h["life"] as Dictionary)["task_rounds"] = 0
+	h["carry_kind"] = ""
 	var gi: int = (index + int(_time * 0.13)) % GATES.size()
 	var lane_x: float = randf_range(-LANE_HALF, LANE_HALF)
 	var use_gate: bool = bool(h["gate"])
@@ -935,28 +969,37 @@ func _advance(h: Dictionary, dt: float) -> bool:
 	var next_pos: Vector2 = pos + move_dir * step
 	if not bool(h["ghost"]) and not _actor_free(next_pos):
 		next_pos = pos
-		var best_dist: float = dist
-		var candidates: Array[Vector2] = [
-			pos + Vector2(dir.x * step, 0.0),
-			pos + Vector2(0.0, dir.y * step),
-			pos + Vector2(-dir.y, dir.x) * step,
-			pos + Vector2(dir.y, -dir.x) * step,
-		]
-		for c in candidates:
-			var remaining: float = c.distance_to(target)
-			if remaining < best_dist and _actor_free(c):
-				next_pos = c
-				best_dist = remaining
+		var best_score: float = INF
+		for ang in [0.55, -0.55, 1.05, -1.05, 1.45, -1.45]:
+			var cd: Vector2 = pos + dir.rotated(ang) * step * 1.4
+			if _actor_free(cd):
+				var sc: float = cd.distance_to(target) + absf(ang) * 0.06
+				if sc < best_score:
+					best_score = sc
+					next_pos = cd
 	var progress: float = dist - next_pos.distance_to(target)
 	h["pos"] = next_pos
 	if progress > step * 0.15:
 		h["stuck"] = maxf(0.0, float(h["stuck"]) - dt * 2.0)
 	else:
 		h["stuck"] = float(h["stuck"]) + dt
-	if float(h["stuck"]) > 0.9:
-		h["path_i"] = i + 1
-		h["stuck"] = 0.0
-		return int(h["path_i"]) >= path.size()
+	if float(h["stuck"]) > 1.4:
+		if i < path.size() - 1:
+			h["path_i"] = i + 1
+			h["stuck"] = 0.0
+			return false
+		# 终点前最后一小段受阻：够近就算到；否则去长椅的放弃该椅，生活任务的等 stuck>2.4 换任务
+		if pos.distance_to(target) < 1.6:
+			h["path_i"] = i + 1
+			h["stuck"] = 0.0
+			return true
+		if str(h["state"]) == "to_bench" and float(h["stuck"]) > 2.2:
+			h["stuck"] = 0.0
+			_release(h)
+			h["ghost"] = false
+			h["sit_lift"] = 0.0
+			_start_stroll(h)
+		return false
 	if next_pos.distance_to(pos) > 0.0001:
 		var actual_dir: Vector2 = (next_pos - pos).normalized()
 		h["target_yaw"] = atan2(actual_dir.x, actual_dir.y)
@@ -986,6 +1029,11 @@ func _nearest_human(index: int, radius: float, allow_keeper: bool = false) -> in
 # 决策：逛店 / 交谈 / 歇脚 / 继续漫步 / 离开
 # ---------------------------------------------------------------------------
 func _decide(h: Dictionary, index: int) -> void:
+	if _life_ready and str(h.get("role", "")) != "keeper" and h.has("life"):
+		_assign_next_life_task(h, index)
+		return
+	var just_stood_now: bool = bool(h.get("just_stood", false))
+	h["just_stood"] = false
 	var role: String = str(h["role"])
 	var visits: int = int(h["visits"])
 	var max_visits: int = 2
@@ -1014,6 +1062,9 @@ func _decide(h: Dictionary, index: int) -> void:
 			if _start_chat(h, index):
 				return
 		"sit":
+			if just_stood_now:
+				_start_stroll(h)
+				return
 			if _start_sit(h):
 				return
 		"pause":
@@ -1036,6 +1087,7 @@ func _start_pause(h: Dictionary) -> void:
 
 
 func _start_stroll(h: Dictionary) -> void:
+	h["just_stood"] = false
 	var p: Vector2 = h["pos"]
 	var tz: float
 	if p.y < HOT_Z_MIN or p.y > HOT_Z_MAX:
@@ -1094,8 +1146,9 @@ func _start_sit(h: Dictionary) -> bool:
 	if _benches.is_empty():
 		return false
 	var free: Array[int] = []
+	var my_bp: Vector2 = h["pos"] as Vector2
 	for i in range(_benches.size()):
-		if not bool(_benches[i]["taken"]):
+		if not bool(_benches[i]["taken"]) and (_benches[i]["pos"] as Vector2).distance_to(my_bp) <= 35.0:
 			free.append(i)
 	if free.is_empty():
 		return false
@@ -1113,7 +1166,7 @@ func _start_sit(h: Dictionary) -> bool:
 	h["path_i"] = 0
 	h["state"] = "to_bench"
 	h["anchored"] = false
-	h["speed_mul"] = 0.8
+	h["speed_mul"] = 1.05
 	return true
 
 
@@ -1193,16 +1246,23 @@ func _on_arrive(h: Dictionary, index: int) -> void:
 			var bi: int = int(h["bench"])
 			if bi >= 0 and bi < _benches.size():
 				var bside: float = float(_benches[bi]["side"])
-				# 坐姿下髋关节在节点后方 0.243m、小腿在节点后方 0.014m：
-				# 节点放在椅心朝街心 0.30m，屁股落在椅面、膝盖与小腿伸出椅沿外。
-				h["pos"] = (_benches[bi]["pos"] as Vector2) + Vector2(-bside * SIT_FORWARD, 0.0)
-				h["target_yaw"] = float(_benches[bi]["yaw"])
-				h["yaw"] = h["target_yaw"]
-			h["state"] = "sit"
-			h["state_t"] = randf_range(12.0, 24.0)
-			h["anchored"] = true
-			h["ghost"] = true
-			h["sit_lift"] = SIT_LIFT
+				# 落座点：椅心朝街心 SIT_FORWARD（髋部局部 z≈-0.21 正好落椅面中心）
+				var seat_node_p: Vector2 = (_benches[bi]["pos"] as Vector2) + Vector2(-bside * SIT_FORWARD, 0.0)
+				# 必须确实走到长椅旁（<2.5m）才落座；绝不在远处瞬移到椅子上造成悬空坐
+				if (h["pos"] as Vector2).distance_to(seat_node_p) < 2.5:
+					h["pos"] = seat_node_p
+					h["target_yaw"] = float(_benches[bi]["yaw"])
+					h["yaw"] = h["target_yaw"]
+					h["state"] = "sit"
+					h["state_t"] = randf_range(11.0, 20.0)
+					h["anchored"] = true
+					h["ghost"] = true
+					h["sit_lift"] = SIT_LIFT
+				else:
+					_release(h)
+					_start_stroll(h)
+			else:
+				_start_stroll(h)
 		"to_chat":
 			h["state"] = "chat"
 			h["state_t"] = randf_range(5.0, 10.0) * (0.7 + 0.65 * float((h.get("behavior", {}) as Dictionary).get("social_initiative", 0.5)))
@@ -1218,7 +1278,33 @@ func _on_arrive(h: Dictionary, index: int) -> void:
 # 每帧更新
 # ---------------------------------------------------------------------------
 func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
+	if bool(h.get("indoors", false)):
+		_update_indoors(h, index, dt)
+		return
 	var st: String = str(h["state"])
+	if st == "to_task" or st == "task_do" or st == "return_post" or st == "entering":
+		_update_life_state(h, index, dt, st)
+		return
+	# 掌柜优先照看正在自家店前选购/喝茶的顾客：转身面向顾客、前倾招呼
+	var cust: int = _customer_at_shop(int(h.get("shop", -1)))
+	if cust >= 0 and cust < _humans.size():
+		var cd: Dictionary = _humans[cust] as Dictionary
+		var dvec: Vector2 = (cd["pos"] as Vector2) - (h["pos"] as Vector2)
+		if dvec.length() > 0.2:
+			h["target_yaw"] = atan2(dvec.x, dvec.y)
+		if st == "arrange":
+			h["state"] = "tend"
+			h["path"] = []
+			h["anchored"] = true
+		h["lean_hint"] = 0.12
+		return
+	# 白天非用餐高峰时偶尔去邻店串门买茶（每次最多 2 位掌柜在外，避免铺面全空）
+	if st == "tend" or st == "greet":
+		h["keeper_out_t"] = float(h.get("keeper_out_t", 0.0)) - dt
+		if h["keeper_out_t"] <= 0.0 and GameState.current_time != "night" and _count_keepers_out() < 2 and h.has("life"):
+			h["keeper_out_t"] = randf_range(55.0, 95.0)
+			_start_keeper_outing(h, index)
+			return
 	if st == "arrange":
 		h["anchored"] = false
 		if _advance(h, dt):
@@ -1274,7 +1360,14 @@ func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
 
 
 func _update_walker(h: Dictionary, index: int, dt: float) -> void:
-	var st: String = str(h["state"])
+	if bool(h.get("indoors", false)):
+		_update_indoors(h, index, dt)
+		return
+	var st_life: String = str(h["state"])
+	if st_life == "to_task" or st_life == "task_do" or st_life == "entering" or st_life == "return_post":
+		_update_life_state(h, index, dt, st_life)
+		return
+	var st: String = str(st_life)
 	if st == "chat":
 		h["anchored"] = true
 		h["state_t"] = float(h["state_t"]) - dt
@@ -1282,16 +1375,40 @@ func _update_walker(h: Dictionary, index: int, dt: float) -> void:
 		if pi >= 0 and pi < _humans.size():
 			var d: Vector2 = (_humans[pi]["pos"] as Vector2) - (h["pos"] as Vector2)
 			if d.length() > 0.2:
-				h["target_yaw"] = atan2(d.x, d.y)
+				var base_y: float = atan2(d.x, d.y)
+				h["target_yaw"] = base_y + sin(_time * 0.9 + float(h["phase"])) * 0.12
 		if float(h["state_t"]) <= 0.0:
 			_release(h)
 			_decide(h, index)
 		return
-	if st == "browse" or st == "sit" or st == "greet":
+	if st == "sit":
 		h["anchored"] = true
 		h["state_t"] = float(h["state_t"]) - dt
 		if float(h["state_t"]) <= 0.0:
 			h["visits"] = int(h["visits"]) + 1
+			_release(h)
+			# 先完整播放起身动作再迈步离开，不直接切走路造成瞬移起身
+			h["state"] = "get_up"
+			h["state_t"] = 0.86
+			h["anchored"] = true
+			h["ghost"] = true
+			h["just_stood"] = true
+		return
+	if st == "get_up":
+		h["state_t"] = float(h["state_t"]) - dt
+		if float(h["state_t"]) <= 0.0:
+			h["ghost"] = false
+			h["sit_lift"] = 0.0
+			h["anchored"] = false
+			_decide(h, index)
+		return
+	if st == "browse" or st == "greet":
+		h["anchored"] = true
+		h["state_t"] = float(h["state_t"]) - dt
+		if float(h["state_t"]) <= 0.0:
+			# 驻足看街景只是短暂停顿，不算一次进店浏览，避免两次看一眼橱窗就被迫离城
+			if st == "browse":
+				h["visits"] = int(h["visits"]) + 1
 			h["ghost"] = false
 			h["sit_lift"] = 0.0
 			_release(h)
@@ -1308,13 +1425,13 @@ func _separate() -> void:
 	var sep_sq: float = SEP_RADIUS * SEP_RADIUS
 	for i in range(n):
 		var a: Dictionary = _humans[i]
-		if not bool(a["active"]):
+		if not bool(a["active"]) or bool(a.get("indoors", false)):
 			continue
 		var pa: Vector2 = a["pos"]
 		var a_fixed: bool = bool(a["anchored"]) or bool(a["ghost"])
 		for j in range(i + 1, n):
 			var b: Dictionary = _humans[j]
-			if not bool(b["active"]):
+			if not bool(b["active"]) or bool(b.get("indoors", false)):
 				continue
 			var d: Vector2 = pa - (b["pos"] as Vector2)
 			var len_sq: float = d.length_squared()
@@ -1349,7 +1466,13 @@ func _update_flow_spawner(dt: float) -> void:
 	for i in range(_humans.size()):
 		var h: Dictionary = _humans[i]
 		if str(h["role"]) == "flow" and not bool(h["active"]):
-			_enter_route(h, i)
+			var ez: float = randf_range(158.0, 170.0) if randf() < 0.6 else randf_range(-108.0, -98.0)
+			h["pos"] = Vector2(randf_range(-3.2, 3.2), ez)
+			h["active"] = true
+			h["indoors"] = false
+			h["anchored"] = false
+			h["ghost"] = false
+			_assign_next_life_task(h, i)
 			return
 
 
@@ -1360,7 +1483,7 @@ func _sync_human(h: Dictionary, info: Dictionary) -> void:
 	var node: Node3D = info["node"] as Node3D
 	if node == null:
 		return
-	if not bool(h["active"]):
+	if not bool(h["active"]) or bool(h.get("indoors", false)):
 		if node.visible:
 			node.visible = false
 		return
@@ -1384,10 +1507,10 @@ func _sync_human(h: Dictionary, info: Dictionary) -> void:
 	_play_human_anim(h, info)
 	# 骨骼 Walk 片段本身已含髋部重心起伏，不再叠人工 bob（旧 bob 导致脚离地/滑步）
 	var model_s: float = float(info.get("scale", 1.0))
-	var basis: Basis = Basis(Vector3.UP, float(h["yaw"])) * Basis.from_scale(
+	var basis: Basis = Basis(Vector3.UP, float(h["yaw"])) * Basis(Vector3.RIGHT, float(h.get("lean_cur", 0.0))) * Basis.from_scale(
 		Vector3(model_s, model_s, model_s))
-	node.transform = Transform3D(basis, Vector3(
-		pos.x, Config.GROUND_Y - float(info["offset"]) + float(h["sit_lift"]), pos.y))
+	var base_y: float = Config.GROUND_Y - float(info["offset"]) + maxf(0.03, float(h["sit_lift"]))
+	node.transform = Transform3D(basis, Vector3(pos.x, base_y, pos.y))
 
 
 func _sync_critter(c: Dictionary, info: Dictionary) -> void:
@@ -1417,8 +1540,9 @@ func _sync_all() -> void:
 		var inst_speed: float = pos.distance_to(previous) / maxf(_last_dt, 0.001)
 		var rs: float = move_toward(float(h.get("real_speed", 0.0)), inst_speed, _last_dt * 8.0)
 		h["real_speed"] = rs
-		var locomotion: bool = str(h["state"]) in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange"]
-		h["moving"] = locomotion and not bool(h["anchored"]) and rs > 0.12
+		var locomotion: bool = str(h["state"]) in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange", "to_task", "return_post", "entering"]
+		var mv_thresh: float = 0.09 if bool(h.get("moving", false)) else 0.16
+		h["moving"] = locomotion and not bool(h["anchored"]) and rs > mv_thresh
 		h["last_pos"] = pos
 		if _human_nodes.has(i):
 			_sync_human(h, _human_nodes[i])
@@ -1684,13 +1808,15 @@ func _process(delta: float) -> void:
 		if not bool(h["active"]):
 			continue
 		h["moving"] = false
+		_tick_social_timers(h, dt)
 		if str(h["role"]) == "keeper":
 			_update_keeper(h, i, dt)
 		else:
 			_update_walker(h, i, dt)
+		_update_lean_target(h, dt)
 		# yaw 平滑转向：行进态的 yaw 由 _advance 与位移同步积分，原地态在这里转向目标朝向
 		var loco_state: String = str(h["state"])
-		if loco_state not in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange"]:
+		if loco_state not in ["walk", "stroll", "to_shop", "to_bench", "to_chat", "leave", "arrange", "to_task", "return_post"]:
 			h["yaw"] = lerp_angle(float(h["yaw"]), float(h["target_yaw"]), minf(1.0, dt * 6.0))
 	_update_flow_spawner(dt)
 	_separate()
@@ -1700,6 +1826,7 @@ func _process(delta: float) -> void:
 	_separate_critters()
 	_update_top_visibility(dt)
 	_sync_all()
+	_sync_carry_props()
 	_rebuild_ped_cache()
 
 # NPC 不与玩家穿模：走近时推开并检查建筑占位；站立中的路人面向玩家打招呼
@@ -1709,7 +1836,7 @@ func _separate_from_player(dt: float) -> void:
 	var ppos: Vector2 = Vector2(_player_ref.global_position.x, _player_ref.global_position.z)
 	for i in range(_humans.size()):
 		var h: Dictionary = _humans[i]
-		if not bool(h["active"]) or bool(h["ghost"]):
+		if not bool(h["active"]) or bool(h["ghost"]) or bool(h.get("indoors", false)):
 			continue
 		if str(h["state"]) == "sit":
 			continue
@@ -1744,7 +1871,7 @@ func _update_top_visibility(dt: float) -> void:
 	var ranked: Array = []
 	for i in range(_humans.size()):
 		var h: Dictionary = _humans[i]
-		if not bool(h["active"]):
+		if not bool(h["active"]) or bool(h.get("indoors", false)):
 			continue
 		var hp: Vector2 = h["pos"]
 		var d: float = hp.distance_to(focus)
@@ -1770,3 +1897,794 @@ func _rebuild_ped_cache() -> void:
 		var p: Vector2 = h["pos"]
 		_ped_xz_cache.append(p)
 
+
+
+# ---------------------------------------------------------------------------
+# 身份生活计划系统：身份 → 住所/熟店/熟人圈 → 有目的的任务链（进屋、买货、搬运、串门、喝茶）
+# ---------------------------------------------------------------------------
+func _init_life_profiles() -> void:
+	_keeper_by_shop.clear()
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i] as Dictionary
+		if str(h["role"]) == "keeper":
+			var si_k: int = int(h.get("shop", -1))
+			if si_k >= 0 and not _keeper_by_shop.has(si_k):
+				_keeper_by_shop[si_k] = i
+	for i2 in range(_humans.size()):
+		var h2: Dictionary = _humans[i2] as Dictionary
+		var role: String = str(h2["role"])
+		var idx: int = int(h2["id"])
+		var kind_s: String = STREET_LIFE.KIND_RESIDENT
+		if role == "keeper":
+			kind_s = STREET_LIFE.KIND_KEEPER
+		elif role == "visitor":
+			kind_s = STREET_LIFE.KIND_RESIDENT
+		elif role == "traveler":
+			kind_s = STREET_LIFE.KIND_TRAVELER
+		else:
+			kind_s = STREET_LIFE.KIND_COURIER if idx % 4 == 0 else (STREET_LIFE.KIND_TRAVELER if idx % 4 == 1 else STREET_LIFE.KIND_RESIDENT)
+		var life: Dictionary = {
+			"kind": kind_s, "fav_shops": [], "shop_spots": {}, "friends": [],
+			"task_rounds": 0, "deliver_target": -1, "home_door": Vector2.ZERO, "home_door_in": Vector2.ZERO,
+		}
+		if kind_s == STREET_LIFE.KIND_KEEPER:
+			life["post_pos"] = h2["home"] as Vector2
+			life["home_door"] = Vector2(signf((h2["pos"] as Vector2).x) * 4.4, (h2["pos"] as Vector2).y)
+			var favk: Array[int] = STREET_LIFE.pick_favorite_shops(role, kind_s, int(h2.get("shop", -1)), "", _shops, _life_rng, (h2["pos"] as Vector2).y)
+			life["fav_shops"] = favk
+		else:
+			# 在骑楼样板段给每人固定一个建筑门口作为「家」（避开摊位/花箱/长椅碰撞）
+			var side_d: float = -1.0 if idx % 2 == 0 else 1.0
+			var cand_shops: Array[int] = []
+			for si_c in range(_shops.size()):
+				var sz_c: float = float(_shops[si_c]["z"])
+				if sz_c >= -112.0 and sz_c <= 170.0:
+					cand_shops.append(si_c)
+			var init_y: float = (h2["pos"] as Vector2).y
+			var home_z: float = clampf(init_y + _life_rng.randf_range(-8.0, 8.0), -108.0, 166.0)
+			if not cand_shops.is_empty():
+				var best_si: int = cand_shops[0]
+				var best_cost: float = INF
+				for si_c2 in cand_shops:
+					var cost_c: float = absf(float(_shops[si_c2]["z"]) - home_z) + _life_rng.randf_range(0.0, 14.0)
+					if cost_c < best_cost:
+						best_cost = cost_c
+						best_si = si_c2
+				var sh_pick: Dictionary = _shops[best_si]
+				home_z = float(sh_pick["z"]) + _life_rng.randf_range(-2.0, 2.0)
+				side_d = float(sh_pick["side"])
+			var hd_out: Vector2 = _find_free_spot(Vector2(side_d * 4.85, home_z), 3.5)
+			life["home_door"] = hd_out
+			life["home_door_in"] = _find_free_spot(hd_out + Vector2(side_d * 0.8, 0.0), 1.8)
+			var fav: Array[int] = STREET_LIFE.pick_favorite_shops(role, kind_s, idx, _shop_kind_of(h2), _shops, _life_rng, home_z)
+			life["fav_shops"] = fav
+		# 预计算每家熟店的安全购物站位（避开长椅与摊位碰撞）
+		var spots: Dictionary = {}
+		for si_v in (life["fav_shops"] as Array):
+			var si: int = int(si_v)
+			if si >= 0 and si < _shops.size():
+				var sh: Dictionary = _shops[si]
+				var ideal: Vector2 = Vector2(float(sh["customer_x"]), float(sh["z"]) + _life_rng.randf_range(-1.2, 1.2))
+				spots[str(si)] = _find_free_spot(ideal, 2.6)
+		life["shop_spots"] = spots
+		# 细分常去铺类型：真百货铺（买米布药瓷书）与真茶酒客栈（喝茶吃酒），杜绝去米店喝茶
+		var goods_list: Array = []
+		for f_si in (life["fav_shops"] as Array):
+			var c_ch: String = STREET_LIFE._shop_char_local(_shops, int(f_si))
+			if c_ch != "茶" and c_ch != "酒" and c_ch != "客栈":
+				goods_list.append(int(f_si))
+		if goods_list.is_empty():
+			for si_g in range(_shops.size()):
+				var cg: String = STREET_LIFE._shop_char_local(_shops, si_g)
+				if cg != "茶" and cg != "酒" and cg != "客栈":
+					goods_list.append(si_g)
+					if goods_list.size() >= 3: break
+					if not spots.has(str(si_g)):
+						spots[str(si_g)] = _find_free_spot(Vector2(float(_shops[si_g]["customer_x"]), float(_shops[si_g]["z"])), 2.6)
+		life["goods_shops"] = goods_list
+		life["shop_spots"] = spots
+		var t_si: int = STREET_LIFE.find_nearby_drink_shop(_shops, (life.get("home_door", h2["pos"]) as Vector2).y, _life_rng)
+		if t_si < 0: t_si = int((life.get("fav_shops", []) as Array)[0]) if (life.get("fav_shops", []) as Array).size() > 0 else 0
+		life["tea_shop"] = t_si
+		if not spots.has(str(t_si)):
+			spots[str(t_si)] = _find_free_spot(Vector2(float(_shops[t_si]["customer_x"]), float(_shops[t_si]["z"])), 2.6)
+		life["shop_spots"] = spots
+		life["tea_spot"] = spots.get(str(t_si), Vector2.ZERO)
+		h2["life"] = life
+		h2["carry_kind"] = ""
+		h2["lean_cur"] = 0.0
+		h2["lean_target"] = 0.0
+		h2["indoors"] = false
+		h2["indoors_t"] = 0.0
+		h2["bubble_text"] = ""
+		h2["bubble_t"] = 0.0
+		h2["bow_t"] = 0.0
+		h2["keeper_out_t"] = _life_rng.randf_range(25.0, 70.0)
+
+	# 为每人挑 4 位「住得近的邻居/常碰面的人」当熟人（优先非店主）
+	for i3 in range(_humans.size()):
+		var h3: Dictionary = _humans[i3] as Dictionary
+		if str(h3["role"]) == "keeper" or not h3.has("life"):
+			continue
+		var my_home: Vector2 = (h3["life"] as Dictionary).get("home_door", h3["pos"]) as Vector2
+		var cand_f: Array = []
+		for j in range(_humans.size()):
+			if j == i3:
+				continue
+			var o: Dictionary = _humans[j] as Dictionary
+			if str(o["role"]) == "keeper":
+				continue
+			var oh: Vector2 = (o.get("life", {}) as Dictionary).get("home_door", o["pos"]) as Vector2
+			cand_f.append({"id": int(o["id"]), "d": my_home.distance_to(oh) + float(j % 5)})
+		cand_f.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
+		var frs: Array = []
+		for cf in cand_f.slice(0, mini(4, cand_f.size())):
+			frs.append(int((cf as Dictionary)["id"]))
+		(h3["life"] as Dictionary)["friends"] = frs
+
+	_life_ready = true
+	for i4 in range(_humans.size()):
+		var h4: Dictionary = _humans[i4] as Dictionary
+		if str(h4["role"]) != "keeper" and h4.has("life"):
+			if not bool(h4["active"]):
+				_place_on_street(h4)
+			_assign_next_life_task(h4, i4)
+
+
+func _find_free_spot(ideal: Vector2, search_r: float) -> Vector2:
+	if _actor_free(ideal) and _clear_of_benches(ideal, 1.4):
+		return ideal
+	var max_x: float = maxf(LANE_HALF, minf(6.15, absf(ideal.x)))
+	for dz in [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.4, -3.4]:
+		if absf(dz) > search_r + 1.2:
+			continue
+		var cz: Vector2 = Vector2(clampf(ideal.x, -max_x, max_x), ideal.y + float(dz))
+		if absf(cz.y) > STREET_Z_MAX - 5.0:
+			continue
+		if _actor_free(cz) and _clear_of_benches(cz, 1.3):
+			return cz
+	var step_r: Array[float] = [0.6, 1.2, 2.0, 3.0]
+	for r in step_r:
+		for k in range(8):
+			var a: float = float(k) * TAU / 8.0
+			var c: Vector2 = ideal + Vector2(cos(a), sin(a)) * r
+			c.x = clampf(c.x, -max_x, max_x)
+			if absf(c.y) > STREET_Z_MAX - 5.0:
+				continue
+			if _actor_free(c) and _clear_of_benches(c, 1.3):
+				return c
+	# 最后兜底放回街心安全带（安全带内无固定占位）
+	return Vector2(clampf(ideal.x, -LANE_HALF, LANE_HALF), ideal.y)
+
+
+func _clear_of_benches(p: Vector2, min_d: float) -> bool:
+	for b in _benches:
+		if p.distance_to(b["pos"] as Vector2) < min_d:
+			return false
+	return true
+
+
+func _build_life_path(p_from: Vector2, p_to: Vector2) -> Array:
+	var lane_x: float = clampf((p_from.x + p_to.x) * 0.35, -3.4, 3.4)
+	var raw: Array = []
+	if absf(p_from.x - lane_x) > 1.2:
+		raw.append(Vector2(lane_x, p_from.y))
+	if absf(p_from.y - p_to.y) > 1.0 or raw.is_empty():
+		raw.append(Vector2(lane_x, p_to.y))
+	raw.append(p_to)
+	var out: Array = []
+	var prev: Vector2 = p_from
+	for rp in raw:
+		var rv: Vector2 = rp as Vector2
+		if rv.distance_to(prev) >= 0.55:
+			out.append(rv)
+			prev = rv
+	if out.is_empty():
+		out.append(p_to)
+	return out
+
+
+func _find_human_by_id(hid: int) -> Dictionary:
+	for h in _humans:
+		if int((h as Dictionary).get("id", -999)) == hid:
+			return h as Dictionary
+	return {}
+
+
+func _assign_next_life_task(h: Dictionary, index: int) -> void:
+	if not h.has("life"):
+		_start_stroll(h)
+		return
+	var life: Dictionary = h["life"] as Dictionary
+	var t: Dictionary = STREET_LIFE.choose_task(h, GameState.current_time, _shops, _humans, _life_rng)
+	var kind: String = str(t.get("kind", "stroll_view"))
+	if kind in ["enter_home", "enter_shop_inn"]:
+		var cap_in: int = 10 if GameState.current_time == "night" else 3
+		if _count_indoors_non_keeper() >= cap_in:
+			# 街上人不能被进屋抽干：屋内满了就改去逛街买货/喝茶
+			var alt_gs: Array = life.get("goods_shops", []) as Array
+			var tea_si: int = int(life.get("tea_shop", -1))
+			if not alt_gs.is_empty() and _life_rng.randf() < 0.55:
+				t = _make_alt_buy_task(int(alt_gs[_life_rng.randi() % alt_gs.size()]), life, h)
+			elif tea_si >= 0:
+				t = {"kind": "tea", "pos": STREET_LIFE._shop_spot(_shops, tea_si, int(h.get("id", 0))), "shop": tea_si, "target_id": -1, "dur": _life_rng.randf_range(5.0, 8.0), "prop": "", "bubble": "掌柜，沏壶茶"}
+			else:
+				t = {"kind": "stroll_view", "pos": (h["pos"] as Vector2) + Vector2(_life_rng.randf_range(-2.5, 2.5), _life_rng.randf_range(-18.0, 18.0)), "shop": -1, "target_id": -1, "dur": 2.5, "prop": "", "bubble": ""}
+			kind = str(t.get("kind", "stroll_view"))
+	if kind == "bench_rest":
+		h["task"] = t
+		if _start_sit(h):
+			return
+		t["kind"] = "stroll_view"
+		t["pos"] = _find_free_spot((h["pos"] as Vector2) + Vector2(_life_rng.randf_range(-2.5, 2.5), _life_rng.randf_range(-20.0, 20.0)), 2.0)
+		kind = "stroll_view"
+	elif kind == "leave_street_end":
+		t["kind"] = "stroll_view"
+		t["pos"] = Vector2(_life_rng.randf_range(-3.0, 3.0), clampf((h["pos"] as Vector2).y + _life_rng.randf_range(-25.0, 25.0), -105.0, 168.0))
+		t["dur"] = 2.5
+		t["bubble"] = ""
+		kind = "stroll_view"
+
+	if kind in ["buy", "tea", "fetch_box", "deliver_box", "keeper_visit"]:
+		var sh_i: int = int(t.get("shop", -1))
+		if sh_i >= 0 and sh_i < _shops.size():
+			var base_sp: Vector2 = STREET_LIFE._shop_spot(_shops, sh_i, int(h.get("id", 0)))
+			var cur_tp: Vector2 = t.get("pos", base_sp) as Vector2
+			if cur_tp == Vector2.ZERO or cur_tp.distance_to(base_sp) > 6.0:
+				t["pos"] = base_sp
+			t["pos"] = _find_free_spot(t["pos"] as Vector2, 3.2)
+	if kind == "stroll_view" and (t["pos"] as Vector2) != Vector2.ZERO:
+		t["pos"] = _find_free_spot(t["pos"] as Vector2, 2.0)
+		t["pos"] = Vector2(clampf((t["pos"] as Vector2).x, -4.6, 4.6), clampf((t["pos"] as Vector2).y, -112.0, 172.0))
+	h["task"] = t
+	h["path"] = _build_life_path(h["pos"] as Vector2, t["pos"] as Vector2)
+	h["path_i"] = 0
+	h["state"] = "to_task"
+	h["task_phase"] = "walk"
+	h["task_walk_t"] = 0.0
+	h["anchored"] = false
+	if str(h.get("role", "")) != "keeper":
+		h["ghost"] = false
+	h["moving"] = false
+	var pace: float = 1.2
+	if str(h.get("carry_kind", "")) == "box":
+		pace = 1.05  # 扛箱子走得稳一点
+	h["speed_mul"] = pace * _pace_bias(h)
+	h["visits"] = mini(int(h.get("visits", 0)), 1)
+
+
+func _update_life_state(h: Dictionary, index: int, dt: float, st: String) -> void:
+	var task: Dictionary = h.get("task", {}) as Dictionary
+	if task.is_empty() and st != "return_post":
+		_assign_next_life_task(h, index)
+		return
+	if st == "to_task":
+		h["task_walk_t"] = float(h.get("task_walk_t", 0.0)) + dt
+		if str(task.get("kind", "")) == "visit_friend":
+			var fid: int = int(task.get("target_id", -1))
+			var fr: Dictionary = _find_human_by_id(fid)
+			if fr.is_empty() or not bool(fr.get("active", false)) or bool(fr.get("indoors", false)):
+				_assign_next_life_task(h, index)
+				return
+			var fp: Vector2 = fr["pos"] as Vector2
+			var dist_f: float = (h["pos"] as Vector2).distance_to(fp)
+			h["task_repath"] = float(h.get("task_repath", 0.0)) - dt
+			if h["task_repath"] <= 0.0:
+				h["task_repath"] = 0.6
+				var stop_to: Vector2 = fp + ((h["pos"] as Vector2) - fp).normalized() * 1.35
+				if not _actor_free(stop_to):
+					stop_to = fp
+				task["pos"] = stop_to
+				h["task"] = task
+				h["path"] = _build_life_path(h["pos"] as Vector2, stop_to)
+				h["path_i"] = 0
+			if dist_f < 2.1:
+				var fst: String = str(fr.get("state", ""))
+				if fst in ["chat", "sit", "tend", "arrange", "task_do"]:
+					h["state"] = "greet"
+					h["state_t"] = 1.6
+					h["anchored"] = true
+					h["target_yaw"] = atan2(fp.x - (h["pos"] as Vector2).x, fp.y - (h["pos"] as Vector2).y)
+					h["bubble_text"] = "哟，正忙着呢？那你先忙！"
+					h["bubble_t"] = 1.6
+					h["task"] = {}
+				else:
+					_begin_life_chat(h, index, fr)
+				return
+		var arrived: bool = _advance(h, dt)
+		var d_goal: float = (h["pos"] as Vector2).distance_to(task["pos"] as Vector2)
+		if d_goal < 1.2:
+			arrived = true
+		if float(h.get("stuck", 0.0)) > 2.4 or float(h.get("task_walk_t", 0.0)) > 26.0:
+			# 目标暂时挤不过去或走太久：换一件事做，绝不瞬移也不死卡
+			_assign_next_life_task(h, index)
+			return
+		if arrived:
+			_start_task_action(h, index, task)
+		return
+
+	if st == "entering":
+		h["state_t"] = float(h["state_t"]) - dt
+		h["moving"] = false
+		h["anchored"] = true
+		var din: Vector2 = h.get("door_in", h["pos"]) as Vector2
+		var np: Vector2 = (h["pos"] as Vector2).lerp(din, minf(1.0, dt * 5.0))
+		if _actor_free(np) or din == (h["pos"] as Vector2):
+			h["pos"] = np
+		if float(h["state_t"]) <= 0.0:
+			h["indoors"] = true
+			h["indoors_t"] = float(task.get("dur", 18.0))
+			h["indoors_is_home"] = str(task.get("kind", "")) == "enter_home"
+			if not task.has("kind") or str(task.get("kind", "")) != "enter_shop_inn":
+				h["indoors_gives_bag"] = false
+			if bool(h["indoors_is_home"]):
+				h["carry_kind"] = ""  # 买的东西拎回家了
+			h["bubble_t"] = 0.0
+		return
+
+	if st == "task_do":
+		h["state_t"] = float(h["state_t"]) - dt
+		h["moving"] = false
+		h["anchored"] = true
+		var si_do: int = int(task.get("shop", -1))
+		var ph_do: float = float(h.get("phase", 0.0))
+		if str(h.get("task_action", "")) == "stroll_view":
+			var side_look: float = signf((h["pos"] as Vector2).x)
+			if absf(side_look) < 0.1:
+				side_look = 1.0
+			h["target_yaw"] = side_look * PI * 0.5 + sin(_time * 0.85 + ph_do) * 0.22
+		elif si_do >= 0 and si_do < _shops.size():
+			h["target_yaw"] = float(_shops[si_do]["side"]) * PI * 0.5 + sin(_time * 0.9 + ph_do) * 0.09
+		if float(h["state_t"]) <= 0.0:
+			var act: String = str(h.get("task_action", ""))
+			var life: Dictionary = h.get("life", {}) as Dictionary
+			if act == "buy":
+				h["carry_kind"] = "bag"
+				if not life.is_empty():
+					life["task_rounds"] = int(life.get("task_rounds", 0)) + 1
+			elif act == "tea":
+				if not life.is_empty():
+					life["task_rounds"] = int(life.get("task_rounds", 0)) + 1
+			elif act == "fetch_box":
+				h["carry_kind"] = "box"
+			elif act == "deliver_box":
+				h["carry_kind"] = ""
+				_keeper_respond(si_do, h, "谢谢伙计，辛苦了！钱给你结清")
+			var go_in_after: String = str((task as Dictionary).get("after_shop_action", ""))
+			var t_pos_save: Vector2 = task["pos"] as Vector2
+			h["task"] = {}
+			if go_in_after == "go_inside":
+				var fake_in: Dictionary = {"kind": "enter_shop_inn", "pos": t_pos_save, "shop": si_do, "dur": _life_rng.randf_range(4.0, 7.0), "bubble": "进去店里挑挑看"}
+				h["task"] = fake_in
+				h["state"] = "entering"
+				h["state_t"] = 0.9
+				h["exit_pos"] = t_pos_save
+				h["indoors_gives_bag"] = (act == "buy")
+				return
+			if str(h.get("role", "")) == "keeper":
+				_assign_keeper_return_post(h, index)
+			else:
+				_assign_next_life_task(h, index)
+		return
+
+	if st == "return_post":
+		h["task_walk_t"] = float(h.get("task_walk_t", 0.0)) + dt
+		var arrived_r: bool = _advance(h, dt)
+		if arrived_r or float(h.get("task_walk_t", 0.0)) > 28.0 or (h["pos"] as Vector2).distance_to(h["home"] as Vector2) < 0.7:
+			h["pos"] = h["home"]
+			h["state"] = "tend"
+			h["state_t"] = 4.0
+			h["anchored"] = true
+			h["ghost"] = true
+			h["path"] = []
+			h["path_i"] = 0
+			h["target_yaw"] = h["home_yaw"]
+			h["task"] = {}
+
+
+func _start_task_action(h: Dictionary, index: int, task: Dictionary) -> void:
+	var kind: String = str(task.get("kind", "stroll_view"))
+	h["path"] = []
+	h["path_i"] = 0
+	if kind == "buy" or kind == "tea" or kind == "fetch_box" or kind == "deliver_box":
+		h["state"] = "task_do"
+		h["task_action"] = kind
+		var si: int = int(task.get("shop", -1))
+		var has_kc: bool = (kind in ["fetch_box", "deliver_box"]) or _keeper_at_counter(si)
+		var after_mode: String = ""
+		if kind == "buy" and not has_kc and _life_rng.randf() < 0.22 and _count_indoors_non_keeper() < 4:
+			after_mode = "go_inside"
+		elif kind == "tea" and not has_kc and _life_rng.randf() < 0.3 and _count_indoors_non_keeper() < 4:
+			after_mode = "go_inside"
+		task["after_shop_action"] = after_mode
+		h["task"] = task
+		h["state_t"] = float(task.get("dur", 7.0)) if has_kc else (2.4 if kind == "buy" else 3.5)
+		h["anchored"] = true
+		h["bubble_text"] = str(task.get("bubble", "")) if has_kc else ""
+		h["bubble_t"] = minf(h["state_t"] - 0.3, 5.5)
+		if si >= 0 and si < _shops.size():
+			h["target_yaw"] = float(_shops[si]["side"]) * PI * 0.5
+		if kind == "fetch_box":
+			h["carry_kind"] = ""
+		_keeper_respond(si, h, _shopkeeper_reply_for(si, kind))
+	elif kind == "enter_home" or kind == "enter_shop_inn":
+		h["state"] = "entering"
+		h["state_t"] = 1.1
+		h["anchored"] = true
+		h["exit_pos"] = task["pos"]
+		if kind == "enter_home" or kind == "enter_shop_inn":
+			h["indoors_gives_bag"] = false
+		var side_e: float = signf((task["pos"] as Vector2).x)
+		if absf(side_e) < 0.1: side_e = 1.0
+		h["target_yaw"] = side_e * PI * 0.5
+		var din_ideal: Vector2 = (task["pos"] as Vector2) + Vector2(side_e * 0.75, 0.0)
+		h["door_in"] = din_ideal if _actor_free(din_ideal) else (task["pos"] as Vector2)
+		h["bubble_text"] = str(task.get("bubble", ""))
+		h["bubble_t"] = 2.0
+	elif kind == "keeper_visit":
+		h["state"] = "task_do"
+		h["task_action"] = "keeper_visit"
+		h["state_t"] = float(task.get("dur", 8.0))
+		h["anchored"] = true
+		h["bubble_text"] = "老邻居，生意可好？讨杯茶喝"
+		h["bubble_t"] = 5.0
+		_keeper_respond(int(task.get("shop", -1)), h, "哟，稀客稀客！快尝尝刚沏的茶")
+	elif kind == "visit_friend":
+		var fr: Dictionary = _find_human_by_id(int(task.get("target_id", -1)))
+		if not fr.is_empty():
+			_begin_life_chat(h, index, fr)
+		else:
+			_assign_next_life_task(h, index)
+	else:
+		h["state"] = "task_do"
+		h["task_action"] = "stroll_view"
+		h["state_t"] = float(task.get("dur", 2.8))
+		h["anchored"] = true
+		var side_sv: float = signf((h["pos"] as Vector2).x)
+		if absf(side_sv) < 0.1:
+			side_sv = 1.0
+		h["target_yaw"] = side_sv * PI * 0.5
+		h["bubble_text"] = str(task.get("bubble", ""))
+		h["bubble_t"] = minf(3.0, float(task.get("dur", 2.8)))
+
+
+func _begin_life_chat(h: Dictionary, index: int, friend: Dictionary) -> void:
+	var dur: float = randf_range(5.5, 9.0)
+	h["state"] = "chat"
+	h["partner"] = int(friend["id"])
+	h["state_t"] = dur
+	h["anchored"] = true
+	h["moving"] = false
+	h["path"] = []
+	h["task"] = {}
+	friend["state"] = "chat"
+	friend["partner"] = int(h["id"])
+	friend["state_t"] = dur + 2.0
+	friend["anchored"] = true
+	friend["moving"] = false
+	friend["path"] = []
+	friend["task"] = {}
+	var hp: Vector2 = h["pos"] as Vector2
+	var fp: Vector2 = friend["pos"] as Vector2
+	if hp.distance_to(fp) > 0.2:
+		h["target_yaw"] = atan2(fp.x - hp.x, fp.y - hp.y)
+		friend["target_yaw"] = atan2(hp.x - fp.x, hp.y - fp.y)
+	var pairs: Array = [
+		["哟，是你啊！吃了没？", "刚吃过，正出来走走呢"],
+		["上回多亏你搭把手", "客气啥，街坊邻居应该的"],
+		["今年这生意还凑合吧？", "也就混口饭吃，凑合过"],
+		["你家娃念书还顺利不？", "还行，省心多了"],
+		["今儿天气不错，适合晒被子", "是啊，太阳暖洋洋的"],
+	]
+	var pr: Array = pairs[(index + int(friend["id"])) % pairs.size()]
+	h["bubble_text"] = str(pr[0])
+	h["bubble_t"] = 4.5
+	friend["bubble_text"] = str(pr[1])
+	friend["bubble_t"] = 4.8
+
+
+func _update_indoors(h: Dictionary, index: int, dt: float) -> void:
+	h["indoors_t"] = float(h.get("indoors_t", 10.0)) - dt
+	h["moving"] = false
+	h["anchored"] = true
+	if float(h["indoors_t"]) <= 0.0:
+		h["indoors"] = false
+		h["ghost"] = false
+		h["anchored"] = false
+		h["sit_lift"] = 0.0
+		if bool(h.get("indoors_gives_bag", false)):
+			h["carry_kind"] = "bag"
+			h["bubble_text"] = "买齐啦，拎着走"
+			h["bubble_t"] = 2.8
+			h["indoors_gives_bag"] = false
+		if h.has("exit_pos"):
+			h["pos"] = h["exit_pos"]
+		if bool(h.get("indoors_is_home", false)):
+			h["visits"] = 0
+			if h.has("life"):
+				(h["life"] as Dictionary)["task_rounds"] = 0
+		h["indoors_is_home"] = false
+		h["bubble_text"] = ""
+		h["bubble_t"] = 0.0
+		_assign_next_life_task(h, index)
+
+
+func _keeper_at_counter(si: int) -> bool:
+	if si < 0 or not _keeper_by_shop.has(si):
+		return false
+	var ki: int = int(_keeper_by_shop[si])
+	if ki < 0 or ki >= _humans.size():
+		return false
+	var k: Dictionary = _humans[ki] as Dictionary
+	if not bool(k.get("active", true)) or bool(k.get("indoors", false)):
+		return false
+	if str(k.get("state", "")) in ["to_task", "return_post"]:
+		return false
+	return (k["pos"] as Vector2).distance_to(Vector2(float(_shops[si]["customer_x"]), float(_shops[si]["z"]))) < 4.5
+
+
+func _customer_at_shop(si: int) -> int:
+	if si < 0:
+		return -1
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i] as Dictionary
+		if str(h.get("role", "")) == "keeper" or bool(h.get("indoors", false)):
+			continue
+		if str(h.get("state", "")) == "task_do" and int((h.get("task", {}) as Dictionary).get("shop", -2)) == si:
+			return i
+	return -1
+
+
+func _count_indoors_non_keeper() -> int:
+	var n: int = 0
+	for h in _humans:
+		var hd: Dictionary = h as Dictionary
+		if str(hd.get("role", "")) == "keeper":
+			continue
+		if bool(hd.get("indoors", false)) and bool(hd.get("active", false)):
+			n += 1
+	return n
+
+
+func _make_alt_buy_task(si: int, life: Dictionary, h: Dictionary) -> Dictionary:
+	if si < 0 or si >= _shops.size():
+		return {"kind": "stroll_view", "pos": (h["pos"] as Vector2), "shop": -1, "target_id": -1, "dur": 2.5, "prop": "", "bubble": ""}
+	var spot: Vector2 = STREET_LIFE._shop_spot(_shops, si, int(h.get("id", 0)))
+	var ch: String = STREET_LIFE._shop_char_local(_shops, si)
+	var lines: Dictionary = {"米": "来称十斤新米", "布": "看看新到的花布", "药": "配点常备的凉茶料", "瓷": "挑两只趁手的碗", "书": "看看新到的话本"}
+	return {"kind": "buy", "pos": spot, "shop": si, "target_id": -1, "dur": _life_rng.randf_range(4.2, 6.5), "prop": "bag", "bubble": str(lines.get(ch, "掌柜，随便看看"))}
+
+
+func _count_keepers_out() -> int:
+	var n: int = 0
+	for h in _humans:
+		if str((h as Dictionary).get("role", "")) == "keeper" and str((h as Dictionary).get("state", "")) in ["to_task", "task_do", "return_post"]:
+			n += 1
+	return n
+
+
+func _start_keeper_outing(h: Dictionary, index: int) -> void:
+	var life: Dictionary = h.get("life", {}) as Dictionary
+	var fav: Array = life.get("fav_shops", []) as Array
+	if fav.is_empty():
+		h["keeper_out_t"] = 40.0
+		return
+	var si: int = int(fav[_life_rng.randi() % fav.size()])
+	var spot: Vector2 = (life.get("shop_spots", {}) as Dictionary).get(str(si), Vector2.ZERO)
+	if spot == Vector2.ZERO:
+		h["keeper_out_t"] = 40.0
+		return
+	h["task"] = {"kind": "keeper_visit", "pos": spot, "shop": si, "target_id": -1, "dur": _life_rng.randf_range(6.0, 10.0)}
+	h["path"] = _build_life_path(h["pos"] as Vector2, spot)
+	h["path_i"] = 0
+	h["state"] = "to_task"
+	h["task_walk_t"] = 0.0
+	h["anchored"] = false
+	h["speed_mul"] = 0.95
+
+
+func _assign_keeper_return_post(h: Dictionary, index: int) -> void:
+	var home_p: Vector2 = h["home"] as Vector2
+	h["task"] = {"kind": "return_post", "pos": home_p, "shop": int(h.get("shop", -1)), "target_id": -1, "dur": 0.0}
+	h["path"] = _build_life_path(h["pos"] as Vector2, home_p)
+	h["path_i"] = 0
+	h["state"] = "return_post"
+	h["task_walk_t"] = 0.0
+	h["anchored"] = false
+	h["bubble_text"] = "得回自己铺子看店喽"
+	h["bubble_t"] = 3.0
+
+
+func _shopkeeper_reply_for(si: int, act: String) -> String:
+	if act == "tea":
+		return "里边坐，茶马上给您沏好！"
+	if act == "deliver_box":
+		return "辛苦辛苦，货齐着呢"
+	if act == "fetch_box":
+		return "货给您备好了，慢点扛"
+	var ch: String = "茶"
+	if si >= 0 and si < _shops.size():
+		ch = str(Config.SHOP_TYPES[int(_shops[si]["type"]) % Config.SHOP_TYPES.size()])
+	match ch:
+		"米": return "好嘞，给您挑今年最饱满的新米！"
+		"布": return "这料子结实，穿三年不变样！"
+		"药": return "药材都是地道货，分量只多不少"
+		"瓷": return "您眼光好，这只冰裂纹最润"
+		"书": return "这本新到的，客官随便翻"
+	return "好嘞，包您满意！拿好慢走啊"
+
+
+func _keeper_respond(si: int, customer: Dictionary, reply_s: String) -> void:
+	if si < 0 or not _keeper_by_shop.has(si):
+		return
+	var ki: int = int(_keeper_by_shop[si])
+	if ki < 0 or ki >= _humans.size():
+		return
+	var k: Dictionary = _humans[ki] as Dictionary
+	if not bool(k.get("active", true)) or str(k.get("state", "")) in ["to_task", "return_post"]:
+		return
+	var dp: Vector2 = (customer["pos"] as Vector2) - (k["pos"] as Vector2)
+	if dp.length() > 0.1:
+		k["target_yaw"] = atan2(dp.x, dp.y)
+	k["bubble_text"] = reply_s
+	k["bubble_t"] = 4.2
+	k["bow_t"] = 1.7
+	if str(k.get("state", "")) in ["tend", "greet", "hail"]:
+		k["state"] = "tend"
+		k["state_t"] = maxf(float(k.get("state_t", 0.0)), 2.0)
+
+
+func _tick_social_timers(h: Dictionary, dt: float) -> void:
+	if float(h.get("bubble_t", 0.0)) > 0.0:
+		h["bubble_t"] = maxf(0.0, float(h["bubble_t"]) - dt)
+	if float(h.get("bow_t", 0.0)) > 0.0:
+		h["bow_t"] = maxf(0.0, float(h["bow_t"]) - dt)
+	if float(h.get("lean_hint", 0.0)) > 0.0:
+		h["lean_hint"] = move_toward(float(h["lean_hint"]), 0.0, dt * 0.2)
+
+
+func _update_lean_target(h: Dictionary, dt: float) -> void:
+	var target: float = 0.0
+	var st: String = str(h.get("state", ""))
+	var ph: float = float(h.get("phase", 0.0))
+	if float(h.get("bow_t", 0.0)) > 0.0:
+		target = 0.11
+	elif st == "task_do":
+		match str(h.get("task_action", "")):
+			"buy": target = 0.07 + 0.02 * sin(_time * 2.2 + ph)
+			"tea": target = 0.04
+			"fetch_box", "deliver_box": target = 0.11 + 0.03 * sin(_time * 2.4 + ph)
+			_: target = 0.02
+	elif st == "entering":
+		target = 0.08
+	elif st == "arrange":
+		target = 0.13 + 0.04 * sin(_time * 3.0 + ph)
+	elif st == "hail":
+		target = 0.07 + 0.03 * sin(_time * 4.4)
+	elif st == "chat":
+		var is_speaker: bool = posmod(int(_time / 2.6) + int(h.get("id", 0)), 2) == 0
+		target = (0.055 + 0.02 * sin(_time * 3.8)) if is_speaker else 0.015
+	elif st == "greet":
+		target = 0.05
+	target = maxf(target, float(h.get("lean_hint", 0.0)))
+	h["lean_cur"] = move_toward(float(h.get("lean_cur", 0.0)), target, dt * 2.4)
+
+
+# ---------------------------------------------------------------------------
+# 手持包裹/货箱 MultiMesh（全场共 1 个 Draw Call；俯视模式整体隐藏为 0 增量）
+# ---------------------------------------------------------------------------
+func _build_carry_props_mm() -> void:
+	_mm_res = MultiMesh.new()
+	_mm_res.transform_format = MultiMesh.TRANSFORM_3D
+	_mm_res.use_colors = true
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.38, 0.30, 0.28)
+	_mm_res.mesh = bm
+	_mm_res.instance_count = _humans.size()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	_prop_mm = MultiMeshInstance3D.new()
+	_prop_mm.name = "CarryProps"
+	_prop_mm.multimesh = _mm_res
+	_prop_mm.material_override = mat
+	_prop_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_prop_mm.visibility_range_end = 42.0
+	add_child(_prop_mm)
+
+
+func _sync_carry_props() -> void:
+	if _mm_res == null or _prop_mm == null:
+		return
+	var hide_all: bool = GameState.view_mode == GameState.ViewMode.TOP
+	_prop_mm.visible = not hide_all
+	if hide_all:
+		return
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i] as Dictionary
+		var ck: String = str(h.get("carry_kind", ""))
+		if ck == "" or bool(h.get("indoors", false)) or not bool(h["active"]) or not _human_nodes.has(int(h["id"])):
+			_mm_res.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			continue
+		var info: Dictionary = _human_nodes[int(h["id"])]
+		var nd: Node3D = info["node"] as Node3D
+		if nd == null or not nd.visible:
+			_mm_res.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			continue
+		var yaw: float = float(h["yaw"])
+		var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+		var s: float = float(h.get("scale", 1.0))
+		var yaw_b: Basis = Basis(Vector3.UP, yaw)
+		var base_p: Vector3
+		var sc_v: Vector3
+		if ck == "box":
+			base_p = Vector3((h["pos"] as Vector2).x, Config.GROUND_Y + Config.PAVING_SURFACE_Y + 0.86 * s, (h["pos"] as Vector2).y) + fwd * 0.32
+			sc_v = Vector3(1.05, 1.0, 1.0)
+		else:
+			base_p = yaw_b * Vector3(0.30, 0.64, 0.05) + Vector3((h["pos"] as Vector2).x, Config.GROUND_Y + Config.PAVING_SURFACE_Y, (h["pos"] as Vector2).y)
+			sc_v = Vector3(0.78, 1.05, 0.72)
+		var b: Basis = yaw_b * Basis.from_scale(sc_v)
+		_mm_res.set_instance_transform(i, Transform3D(b, base_p))
+		_mm_res.set_instance_color(i, Color(0.56, 0.39, 0.23) if ck == "box" else Color(0.85, 0.72, 0.5))
+
+
+# ---------------------------------------------------------------------------
+# 第一人称互动小气泡（CanvasItem 自绘，无额外 Label3D 节点）
+# ---------------------------------------------------------------------------
+func _build_bubbles_layer() -> void:
+	_bubbles_layer = CanvasLayer.new()
+	_bubbles_layer.name = "StreetBubblesLayer"
+	_bubbles_layer.layer = 12
+	add_child(_bubbles_layer)
+	var ctrl: Control = StreetBubbles.new() as Control
+	ctrl.call("setup", self)
+	_bubbles_layer.add_child(ctrl)
+
+
+func get_active_bubbles(max_d: float, limit: int) -> Array:
+	var out: Array = []
+	if GameState.view_mode != GameState.ViewMode.FP or GameState.inspector_open:
+		return out
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return out
+	var ref_p: Vector2 = Vector2(cam.global_position.x, cam.global_position.z)
+	var cand: Array = []
+	for h_it in _humans:
+		var h: Dictionary = h_it as Dictionary
+		if float(h.get("bubble_t", 0.0)) <= 0.0 or str(h.get("bubble_text", "")) == "":
+			continue
+		if bool(h.get("indoors", false)) or not bool(h.get("active", false)) or str(h.get("state", "")) == "sit":
+			continue
+		var hid: int = int(h.get("id", 0))
+		if not _human_nodes.has(hid):
+			continue
+		var nd: Node3D = (_human_nodes[hid] as Dictionary)["node"] as Node3D
+		if nd == null or not nd.visible:
+			continue
+		var p2: Vector2 = h["pos"] as Vector2
+		var d: float = p2.distance_to(ref_p)
+		if d < max_d:
+			cand.append({"d": d, "node": nd, "text": str(h["bubble_text"]), "s": float(h.get("scale", 1.0))})
+	cand.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
+	var used_screen: Array[Vector2] = []
+	for c_it in cand:
+		var cd: Dictionary = c_it as Dictionary
+		var nd2: Node3D = cd["node"] as Node3D
+		var hp: Vector3 = nd2.global_position + Vector3(0.0, 1.92 * float(cd["s"]), 0.0)
+		if cam.is_position_behind(hp):
+			continue
+		var sp: Vector2 = cam.unproject_position(hp)
+		var too_close: bool = false
+		for us in used_screen:
+			if us.distance_to(sp) < 72.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		used_screen.append(sp)
+		out.append({"pos": hp, "text": str(cd["text"])})
+		if out.size() >= limit:
+			break
+	return out

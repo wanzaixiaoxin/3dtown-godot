@@ -456,6 +456,7 @@ func _human_clips_map(file: String, ap: AnimationPlayer) -> Dictionary:
 			m["run"] = a
 		elif low.ends_with("standing"):
 			m["standing"] = a
+			m["stand_up"] = a
 		elif low.ends_with("clapping"):
 			m["clapping"] = a
 		elif low.ends_with("sitting"):
@@ -785,7 +786,7 @@ func _build_ui() -> void:
 	vbox.add_child(grid)
 	for pair in [
 		["走路", "walk"], ["跑步", "run"], ["待机", "idle"],
-		["坐下", "sitting"], ["鼓掌", "clapping"], ["张望", "standing"],
+		["坐下", "sitting"], ["鼓掌", "clapping"], ["起身", "stand_up"],
 	]:
 		var b := _btn(str(pair[0]), _on_preset_button.bind(str(pair[1])))
 		b.custom_minimum_size = Vector2(0.0, 36.0)

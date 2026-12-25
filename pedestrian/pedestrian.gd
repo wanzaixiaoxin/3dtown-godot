@@ -41,9 +41,9 @@ const COLUMN_SPACING: float = 4.0
 const LANTERN_Y: float = 3.6
 const LANTERN_SAG: float = 0.85
 const LANTERN_SPACING: float = 18.0
-# 街边长椅：与花箱同一条线（x=±5.45），z 落在店铺门脸之间的空档
+# 街边长椅：与花箱同一条线（x=±5.45），z 落在店铺门脸之间的空档（覆盖北骑楼段与南段主街）
 const BENCH_X: float = 5.45
-const BENCH_Z: Array = [-87.0, -61.0, -14.0]
+const BENCH_Z: Array = [-87.0, -67.0, -20.0, 13.0, 37.0, 73.0, 97.0, 121.0]
 
 const REAL_SHOP_POOL: Array[String] = [
 	"shop.glb", "qhouse1_2017.glb", "qhouse2.glb", "qhouse3.glb",
@@ -861,9 +861,21 @@ func _build_arcade() -> void:
 			Placement.register("planter_%s_%d" % [str(side), int(zp)],
 				AABB(Vector3(fxp - 0.5, Config.GROUND_Y, float(zp) - 0.75), Vector3(1.0, 1.2, 1.5)))
 
-	# 街边长椅：供 NPC 坐下歇脚。z 取店铺门脸之间的空档（-87 / -61 / -14），
-	# 避开花箱（-74 / -54 / -34）与店铺正面，避免与顾客站位抢位。
+	# 街边长椅：供 NPC 坐下歇脚。z 取各店铺之间的空档（避开摊位、花箱，不抢顾客站位）。
+	# 额外做程序化距离保护：任何长椅距外摆摊 < 4.5m 或距花箱 < 2.5m 都不放置，杜绝「长椅建在摊位里」。
+	var planter_zs: Array[float] = [z0 + 22.0, zmid, z1 - 22.0]
 	for zp in BENCH_Z:
+		var bz_c: float = float(zp)
+		var too_close_stall: bool = false
+		for spot in STALL_SPOTS:
+			if absf(bz_c - float(spot[1])) < 4.5:
+				too_close_stall = true
+		for pz_c in planter_zs:
+			if absf(bz_c - pz_c) < 2.5:
+				too_close_stall = true
+		if too_close_stall:
+			push_warning("Bench z=%.1f skipped due to overlap with stall/planter" % bz_c)
+			continue
 		for side in [-1.0, 1.0]:
 			var bx: float = float(side) * BENCH_X
 			var bz: float = float(zp)
