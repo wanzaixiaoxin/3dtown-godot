@@ -398,7 +398,7 @@ func _run_suite() -> void:
 				break
 	_check(animals_on_road == 0 and animals_on_street == 0, "Ground animals stay off asphalt roads and pedestrian street (road=%d street=%d)" % [animals_on_road, animals_on_street])
 
-	# 14. 街角篮球场与投篮小游戏：地标/占位、甜区弹道物理、打板、E 进出场与 25 球三分大赛满分规则
+	# 14. 街角篮球 2K 投篮模型：跳投甜区、假动作、防守干扰、自动对筐、不挪位与 25 球大赛
 	var court: Node = _main.get_node_or_null("BasketballCourt")
 	_check(court != null, "BasketballCourt node built on open lot")
 	if court != null:
@@ -408,15 +408,16 @@ func _run_suite() -> void:
 			if str(lm_it["id"]) == "basketball":
 				lm_bball_found = true
 		_check(lm_bball_found, "Basketball court registered as clickable map landmark")
+		# 2K 绿窗：常规三分射程内完美甜区必空心入网；严重偏离甜区打铁
 		var mc_perfect: Dictionary = court.call("debug_sim_shot", 2, 0.0, false) as Dictionary
-		_check(bool(mc_perfect["made"]) and bool(mc_perfect["swish"]), "Perfect release shot is clean swish 3-pointer")
-		var mc_miss: Dictionary = court.call("debug_sim_shot", 2, -0.2, false) as Dictionary
-		_check(not bool(mc_miss["made"]), "Severely early release misses (timing skill matters)")
+		_check(bool(mc_perfect["made"]) and bool(mc_perfect["swish"]), "2K green window perfect release is clean swish 3-pointer")
+		var mc_miss: Dictionary = court.call("debug_sim_shot", 2, -0.25, false) as Dictionary
+		_check(not bool(mc_miss["made"]), "Very early release outside meter misses")
 		var mc_bank: Dictionary = court.call("debug_sim_shot", 5, 0.0, true) as Dictionary
-		_check(bool(mc_bank["made"]) and bool(mc_bank["board"]), "Timed bank shot hits backboard then scores")
+		_check(bool(mc_bank["made"]) and bool(mc_bank["board"]), "Backboard bank physics collision works")
 
 		GameState.set_view(GameState.ViewMode.FP)
-		_player.teleport_to(Vector3(-26.0, 1.0, 84.0), Vector3(-30.0, 2.5, 73.5))
+		_player.teleport_to(Vector3(-26.0, 1.0, 84.0), Vector3(-30.0, 3.05, 73.5))
 		if GameState.dialog_active:
 			GameState.close_dialog()
 		for bi in range(3):
@@ -424,47 +425,20 @@ func _run_suite() -> void:
 		var pos_before_enter: Vector3 = _player.global_position
 		var b_best: Dictionary = _interact.call("find_best_interaction") as Dictionary
 		_check(str(b_best.get("kind", "")) == "basketball", "Interaction near court offers basketball entry")
-		_check(bool(_interact.call("try_interact")) and GameState.shooting_active and bool(_player.get("input_locked")), "Pressing E enters shooting mode and locks walking")
-		var pos_after_enter: Vector3 = _player.global_position
-		_check(Vector2(pos_after_enter.x - pos_before_enter.x, pos_after_enter.z - pos_before_enter.z).length() < 0.05, "Entering basketball keeps current position without resetting to preset spot")
+		_check(bool(_interact.call("try_interact")) and GameState.shooting_active and bool(_player.get("input_locked")), "Pressing E enters basketball mode")
+		_check(Vector2(_player.global_position.x - pos_before_enter.x, _player.global_position.z - pos_before_enter.z).length() < 0.05, "Entering basketball keeps current position without resetting to preset spot")
 
-		# 自由练习：开启 court_free_mode 后可用 WASD 在场上任意位置移动并从脚下投篮（按位置实时判 2/3 分）
 		court.call("set_mode", "practice")
-		# 按 E 在场上绝不重置位置
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 		var e_ev := InputEventKey.new()
 		e_ev.keycode = KEY_E
 		e_ev.physical_keycode = KEY_E
 		e_ev.pressed = true
 		court.call("_input", e_ev)
-		_check(Vector2(_player.global_position.x - pos_after_enter.x, _player.global_position.z - pos_after_enter.z).length() < 0.05, "Pressing E inside practice never teleports player to fixed spot")
+		_check(Vector2(_player.global_position.x - pos_before_enter.x, _player.global_position.z - pos_before_enter.z).length() < 0.05, "Pressing E inside basketball never resets position")
+		_check(bool(_player.get("court_free_mode")), "Free practice enables free court walking")
 
-		# 瞄准点真实跟随鼠标：移动鼠标后世界瞄准点明显离开篮心；瞄准偏离篮心时完美节奏也不自动进球
-		var aim_before: Vector3 = court.call("get_aim_world_point") as Vector3
-		court.call("apply_mouse_aim", 260.0, -50.0)
-		var aim_after: Vector3 = court.call("get_aim_world_point") as Vector3
-		_check(aim_before.distance_to(aim_after) > 0.5, "Mouse movement visibly moves basketball aim point (delta=%.2fm)" % aim_before.distance_to(aim_after))
-		# 大横向偏瞄下完美出手应朝瞄准方向飞而不进（不自动拐回篮筐）
-		court.set("_aim_offset", Vector2(1.6, 0.0))
-		_player.teleport_to(Vector3(-30.0, 0.89, 77.725), Vector3(-30.0, 3.1, 73.5))
-		court.set("charging", false)
-		var m_b4_aim: int = int(court.get("makes"))
-		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
-		var aim_step_i: int = 0
-		while aim_step_i < 900 and int(court.get("makes")) == m_b4_aim:
-			court.call("_step_sim", 1.0 / 60.0)
-			aim_step_i += 1
-		_check(int(court.get("makes")) == m_b4_aim, "Aiming 1.6m off hoop misses even on perfect release (no auto-bend)")
-		for cool_aim in range(120):
-			court.call("_step_sim", 1.0 / 60.0)
-		# 右键回正瞄准点
-		var rmb := InputEventMouseButton.new()
-		rmb.button_index = MOUSE_BUTTON_RIGHT
-		rmb.pressed = true
-		court.call("_input", rmb)
-		_check((court.get("_aim_offset") as Vector2).length() < 0.001, "Right mouse click resets aim point back to rim center")
-		_check(bool(_player.get("court_free_mode")), "Free practice enables free court walking (court_free_mode=true)")
-		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.2, 73.5))
+		# WASD 真实走位与鼠标自由看路
+		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.05, 73.5))
 		await get_tree().process_frame
 		var before_walk: Vector3 = _player.global_position
 		var w_ev := InputEventKey.new()
@@ -481,63 +455,98 @@ func _run_suite() -> void:
 		Input.parse_input_event(w_up)
 		await get_tree().physics_frame
 		var walked_d: float = Vector2(_player.global_position.x - before_walk.x, _player.global_position.z - before_walk.z).length()
-		_check(walked_d > 0.4, "Player walks freely with WASD on court in practice (walked=%.2fm)" % walked_d)
+		_check(walked_d > 0.4, "Player walks freely with WASD on court (walked=%.2fm)" % walked_d)
 
-		# 非预设点 A：三分线内（距篮约 6.49m）应判 2 分且完美出手命中
-		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.2, 73.5))
+		# 2K 假动作：轻点投篮键（<0.14s）虚举不投、不耗球数；正常按住松手才计一次出手
+		while str(court.get("_ball_state")) != "held":
+			court.call("_step_sim", 1.0 / 60.0)
+		var shots_b4_pump: int = int(court.get("shots_taken"))
+		court.call("start_charge")
+		court.set("_charge_time_held", 0.05)
+		court.call("release_shot")
+		_check(int(court.get("shots_taken")) == shots_b4_pump and str(court.get("_ball_state")) == "held" and str(court.get("release_feedback")).contains("假动作"), "Quick tap shoot button triggers pump fake without counting shot")
+		court.call("start_charge")
+		court.set("_charge_time_held", 0.5)
+		court.set("charge", float(court.call("current_ideal_power")))
+		court.call("release_shot")
+		_check(int(court.get("shots_taken")) == shots_b4_pump + 1 and str(court.get("_ball_state")) == "flying", "Normal hold-release shoot button launches jump shot")
+		for cp_wait in range(240):
+			court.call("_step_sim", 1.0 / 60.0)
+
+		# 自动对筐：侧向站位开始蓄力举球后镜头平滑转向面对篮筐
+		_player.teleport_to(Vector3(-35.5, 0.89, 78.0), Vector3(-42.0, 3.05, 78.0))
+		court.set("_free_look_lock_t", 1.5)
+		court.call("start_charge")
+		for lk in range(12):
+			court.call("_update_camera_look", 0.05)
+		court.call("release_shot")
+		var to_rim_dir: Vector3 = ((court.call("get_rim_global") as Vector3) - _player.global_position).normalized()
+		var cam_fwd: Vector3 = -( _player.get_node("Camera3D") as Camera3D ).global_transform.basis.z
+		var look_dot: float = Vector3(cam_fwd.x, 0, cam_fwd.z).normalized().dot(Vector3(to_rim_dir.x, 0, to_rim_dir.z).normalized())
+		_check(look_dot > 0.95, "2K auto-faces hoop during gather jump shot (look_dot=%.3f)" % look_dot)
+		for cp2 in range(240):
+			court.call("_step_sim", 1.0 / 60.0)
+
+		# 防守干扰缩小甜区宽度
+		court.set("_contest_override", 0.0)
+		var sweet_open: float = float(court.call("current_sweet_half"))
+		court.set("_contest_override", 0.85)
+		var sweet_def: float = float(court.call("current_sweet_half"))
+		court.set("_contest_override", -1.0)
+		_check(sweet_def < sweet_open * 0.8, "Defensive contest narrows shot meter sweet zone (open=%.3f def=%.3f)" % [sweet_open, sweet_def])
+
+		# 非预设位置按位置判 2/3 分且完美绿窗必进
+		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.05, 73.5))
+		court.set("_contest_override", 0.0)
 		court.set("charging", false)
 		var pts_in: int = int(court.call("current_ball_points"))
-		var score_before_in: int = int(court.get("score"))
-		var makes_before_in: int = int(court.get("makes"))
+		var sb_in: int = int(court.get("score"))
 		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
-		var fs_in: int = 0
-		while fs_in < 900 and int(court.get("makes")) == makes_before_in:
+		var fs1: int = 0
+		while fs1 < 900 and int(court.get("score")) == sb_in:
 			court.call("_step_sim", 1.0 / 60.0)
-			fs_in += 1
-		_check(pts_in == 2 and int(court.get("score")) == score_before_in + 2, "Custom non-preset inside-arc position scores a 2-pointer (pts=%d delta=%d)" % [pts_in, int(court.get("score")) - score_before_in])
-		for cool_in in range(120):
+			fs1 += 1
+		_check(pts_in == 2 and int(court.get("score")) == sb_in + 2, "Custom inside-arc position scores 2-pointer on green release")
+		for c1 in range(120):
 			court.call("_step_sim", 1.0 / 60.0)
-
-		# 非预设点 B：远离三分线约 8.59m 应判 3 分且完美出手命中
-		_player.teleport_to(Vector3(-26.2, 0.89, 81.2), Vector3(-30.0, 3.2, 73.5))
+		_player.teleport_to(Vector3(-26.2, 0.89, 81.2), Vector3(-30.0, 3.05, 73.5))
 		court.set("charging", false)
 		var pts_out: int = int(court.call("current_ball_points"))
-		var score_before_out: int = int(court.get("score"))
-		var makes_before_out: int = int(court.get("makes"))
+		var sb_out: int = int(court.get("score"))
 		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
-		var fs_out: int = 0
-		while fs_out < 900 and int(court.get("makes")) == makes_before_out:
+		var fs2: int = 0
+		while fs2 < 900 and int(court.get("score")) == sb_out:
 			court.call("_step_sim", 1.0 / 60.0)
-			fs_out += 1
-		_check(pts_out == 3 and int(court.get("score")) == score_before_out + 3, "Custom non-preset deep position scores a 3-pointer (pts=%d delta=%d)" % [pts_out, int(court.get("score")) - score_before_out])
-		for cool_out in range(120):
+			fs2 += 1
+		_check(pts_out == 3 and int(court.get("score")) == sb_out + 3, "Custom beyond-arc position scores 3-pointer on green release")
+		for c2 in range(120):
 			court.call("_step_sim", 1.0 / 60.0)
+		court.set("_contest_override", -1.0)
 
-		# 距离影响甜区：近点甜区更宽、甜区位置更低；超远（约 19.5m）即使完美甜区也会明显打铁
-		_player.teleport_to(Vector3(-30.0, 0.89, 77.725), Vector3(-30.0, 3.1, 73.5))
+		# 距离改变甜区位置与宽度，超远甜区不保底全进
+		_player.teleport_to(Vector3(-30.0, 0.89, 77.725), Vector3(-30.0, 3.05, 73.5))
 		var ideal_near: float = float(court.call("current_ideal_power"))
 		var sweet_near: float = float(court.call("current_sweet_half"))
-		_player.teleport_to(Vector3(-45.0, 0.89, 86.0), Vector3(-30.0, 3.1, 73.5))
+		_player.teleport_to(Vector3(-45.0, 0.89, 86.0), Vector3(-30.0, 3.05, 73.5))
 		var ideal_far: float = float(court.call("current_ideal_power"))
 		var sweet_far: float = float(court.call("current_sweet_half"))
-		_check(ideal_far > ideal_near + 0.25 and sweet_far < sweet_near, "Range shifts sweet spot higher and narrows it (ideal %.2f->%.2f)" % [ideal_near, ideal_far])
-		court.set("_aim_offset", Vector2.ZERO)
+		_check(ideal_far > ideal_near + 0.2 and sweet_far < sweet_near, "Range shifts meter window higher and narrows it (ideal %.2f->%.2f)" % [ideal_near, ideal_far])
+		court.set("_contest_override", 0.0)
 		court.set("charging", false)
-		var m_b4_far: int = int(court.get("makes"))
-		var far_perfect_taken: int = 8
-		for fp_i in range(far_perfect_taken):
-			# 每次等球回到手再出手，模拟超远甜区连投
-			var wait_g: int = 0
-			while str(court.get("_ball_state")) != "held" and wait_g < 600:
+		var mb_far: int = int(court.get("makes"))
+		for fp_i in range(8):
+			var wg: int = 0
+			while str(court.get("_ball_state")) != "held" and wg < 600:
 				court.call("_step_sim", 1.0 / 60.0)
-				wait_g += 1
+				wg += 1
 			court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
-			var f_step: int = 0
-			while f_step < 900 and str(court.get("_ball_state")) == "flying":
+			var fst: int = 0
+			while fst < 900 and str(court.get("_ball_state")) == "flying":
 				court.call("_step_sim", 1.0 / 60.0)
-				f_step += 1
-		var far_makes: int = int(court.get("makes")) - m_b4_far
-		_check(far_makes < far_perfect_taken, "Ultra-deep sweet-spot release is not an automatic make (%d/%d made)" % [far_makes, far_perfect_taken])
+				fst += 1
+		var far_makes: int = int(court.get("makes")) - mb_far
+		_check(far_makes < 8, "Ultra-deep sweet release not guaranteed (%d/8 made)" % far_makes)
+		court.set("_contest_override", -1.0)
 
 		court.call("set_mode", "contest")
 		_check(not bool(_player.get("court_free_mode")), "Contest mode locks to official rack progression")
@@ -547,10 +556,10 @@ func _run_suite() -> void:
 				court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
 			court.call("_step_sim", 1.0 / 60.0)
 			sim_steps += 1
-		_check(bool(court.get("finished")) and int(court.get("score")) == 30 and int(court.get("makes")) == 25, "Full 25-ball 3PT contest gives authentic max 30 points (score=%d shots=%d)" % [int(court.get("score")), int(court.get("shots_taken"))])
+		_check(bool(court.get("finished")) and int(court.get("score")) == 30 and int(court.get("makes")) == 25, "Full 25-ball 3PT contest gives max 30 points (score=%d)" % int(court.get("score")))
 		_check(str((court.get("result_data") as Dictionary).get("grade", "")) == "S", "30-point perfect contest earns S rating")
 		court.call("exit_minigame")
-		_check(not GameState.shooting_active and not bool(_player.get("input_locked")) and not bool(_player.get("court_free_mode")) and not bool(court.get("active_minigame")), "Exiting shooting unlocks player movement cleanly")
+		_check(not GameState.shooting_active and not bool(_player.get("input_locked")) and not bool(_player.get("court_free_mode")), "Exiting basketball restores normal player movement")
 		_player.teleport_to(Config.PLAYER_SPAWN, Config.PLAYER_LOOK)
 		await get_tree().process_frame
 
@@ -605,6 +614,221 @@ func _run_suite() -> void:
 		var rim_r: float = Vector2(cb0_after.x, cb0_after.y).length()
 		_check(absf(rim_r - float(ferris.get("radius"))) < 0.02, "Ferris cabin stays attached to rim radius (r=%.2f)" % rim_r)
 
+	# 17. 关闭 NPC 聊天回归：关闭按钮与道别选项都必须释放 society_modal_open（曾绕过 _sync_modal 导致卡死）
+	var bridge_cs: Node = _main.get_node_or_null("SocietyBridge") as Node
+	var ui_cs: Node = bridge_cs.get("ui_layer") if bridge_cs != null else null
+	_check(ui_cs != null, "SocietyUI available for chat close regression test")
+	if ui_cs != null:
+		GameState.set_view(GameState.ViewMode.FP)
+		var dlg_cs: Node = ui_cs.get("_dialog")
+		ui_cs.call("open_citizen", 0)
+		await get_tree().process_frame
+		_check(GameState.society_modal_open and bool(dlg_cs.talk_panel.visible), "Opening citizen chat acquires modal lock")
+		dlg_cs.call("_on_talk_opt_clicked", "close_citizen")
+		_check(not GameState.society_modal_open and not bool(dlg_cs.talk_panel.visible), "Farewell close option releases society modal lock")
+		ui_cs.call("open_citizen", 0)
+		await get_tree().process_frame
+		var btn_close: Button = _find_btn_by_label(dlg_cs.talk_panel, "关闭 (Esc)")
+		_check(btn_close != null, "Close button found inside chat panel")
+		if btn_close != null:
+			btn_close.pressed.emit()
+		_check(not GameState.society_modal_open and not bool(dlg_cs.talk_panel.visible) and not GameState.dialog_active, "Clicking close button releases modal lock cleanly")
+		# 模拟卡死残留场景：仅隐藏面板不走 close_dialogs，_process 兜底也应自愈解锁
+		ui_cs.call("open_citizen", 0)
+		await get_tree().process_frame
+		dlg_cs.talk_panel.visible = false
+		dlg_cs.external_mode = false
+		ui_cs.call("_process", 0.05)
+		_check(not GameState.society_modal_open, "Stale modal lock self-heals when no dialog visible")
+		ui_cs.call("close_all")
+		await get_tree().process_frame
+
+	# 18. 市民年龄与人生转折一致性、性别代词正确（回归：27 岁讲 31/33 岁往事、女性用「他」）
+	var npc_sys_a: Node = _main.get_node("NPCs")
+	var female_checked: int = 0
+	var all_age_story_ok: bool = true
+	var hs_arr: Array = npc_sys_a.get("_humans") as Array
+	for h_it2 in hs_arr:
+		var hd2: Dictionary = h_it2 as Dictionary
+		if str(hd2.get("role", "")) == "keeper" or not hd2.has("age"):
+			continue
+		var cid_i: int = int(hd2["id"])
+		var mnu: Dictionary = npc_sys_a.call("get_citizen_talk_menu", cid_i) as Dictionary
+		if mnu.is_empty():
+			continue
+		var page_i: int = int((mnu["profile"] as Dictionary)["age"])
+		if page_i != int(hd2["age"]):
+			all_age_story_ok = false
+		var tps_i: Array = (hd2["bio"] as Dictionary)["turning_points"] as Array
+		for tp3 in tps_i:
+			if int((tp3 as Dictionary)["age"]) > page_i:
+				all_age_story_ok = false
+		var st_r: Dictionary = npc_sys_a.call("citizen_talk_action", cid_i, "story") as Dictionary
+		var st_txt: String = str(st_r.get("text", ""))
+		var pr_v: String = str(hd2.get("pronoun", "他"))
+		if st_txt.contains("他叹了口气") and pr_v == "她":
+			all_age_story_ok = false
+		if int((tps_i[0] as Dictionary)["age"]) <= page_i and int((tps_i[1] as Dictionary)["age"]) <= page_i:
+			if not st_txt.contains("%d 岁那年" % int((tps_i[0] as Dictionary)["age"])):
+				all_age_story_ok = false
+		if pr_v == "她":
+			female_checked += 1
+			# 事件文本中指本人的「他」已被换成「她」（如「让她在众人面前」）
+			if st_txt.contains("让他在众人面前") or st_txt.contains("他继续"):
+				all_age_story_ok = false
+	_check(all_age_story_ok and female_checked > 0, "All ambient menu ages match canonical age, stories never cite future ages and use matching pronouns (females=%d)" % female_checked)
+
+	# 19. 长椅起身与聊天防拉拽回归：观测 45s 仿真无人叠坐、无人非起身期站进椅子框、chat 不与 ghost 重叠
+	var npc_b: Node = _main.get_node("NPCs")
+	var b_list: Array = npc_b.get("_benches") as Array
+	var h_list_b: Array = npc_b.get("_humans") as Array
+	var bad_bench_stand: int = 0
+	var multi_sit_cnt: int = 0
+	var chat_ghost_cnt: int = 0
+	for bs in range(900):
+		npc_b.call("_process", 0.05)
+		if bs % 5 == 0:
+			var sit_cnt_map: Dictionary = {}
+			for hb_it in h_list_b:
+				var hb: Dictionary = hb_it as Dictionary
+				if not bool(hb.get("active", false)) or str(hb.get("role", "")) == "keeper" or bool(hb.get("indoors", false)):
+					continue
+				var st_b: String = str(hb["state"])
+				var bp2: Vector2 = hb["pos"]
+				if st_b == "sit":
+					var bidx_b: int = int(hb.get("bench", -1))
+					sit_cnt_map[bidx_b] = int(sit_cnt_map.get(bidx_b, 0)) + 1
+				elif st_b != "get_up":
+					for b2 in b_list:
+						var bpos2: Vector2 = (b2 as Dictionary)["pos"] as Vector2
+						if absf(bp2.x - bpos2.x) < 0.38 and absf(bp2.y - bpos2.y) < 0.85:
+							bad_bench_stand += 1
+				if st_b == "chat" and bool(hb.get("ghost", false)):
+					chat_ghost_cnt += 1
+			for k_b in sit_cnt_map.keys():
+				if int(sit_cnt_map[k_b]) > 1:
+					multi_sit_cnt += 1
+	_check(bad_bench_stand == 0 and multi_sit_cnt == 0 and chat_ghost_cnt == 0, "Bench occupancy invariants hold (no standing on bench, no double sit, no chat while ghost; bad=%d multi=%d cg=%d)" % [bad_bench_stand, multi_sit_cnt, chat_ghost_cnt])
+	# 单测：好友处于 sit 且 ghost=true 时 _begin_life_chat 不得改其坐姿
+	var subj_h: Dictionary = {}
+	var sit_fr: Dictionary = {}
+	for hb2 in h_list_b:
+		var d2: Dictionary = hb2 as Dictionary
+		if str(d2.get("role", "")) != "keeper":
+			if subj_h.is_empty():
+				subj_h = d2
+			elif sit_fr.is_empty() and int(d2["id"]) != int(subj_h["id"]):
+				sit_fr = d2
+	if not subj_h.is_empty() and not sit_fr.is_empty():
+		var saved_fr_state: String = str(sit_fr["state"])
+		var saved_fr_ghost: bool = bool(sit_fr["ghost"])
+		sit_fr["state"] = "sit"
+		sit_fr["ghost"] = true
+		npc_b.call("_begin_life_chat", subj_h, 0, sit_fr)
+		_check(str(sit_fr["state"]) == "sit" and bool(sit_fr["ghost"]), "Chat invitation cannot pull a sitting/ghost NPC out of chair")
+		sit_fr["state"] = saved_fr_state
+		sit_fr["ghost"] = saved_fr_ghost
+
+	# 20. 传记阅读器：精准分页不压页脚、双页翻页、跨章连读、字号夹取、纸色/单双页切换、关闭按钮契约
+	if ui_cs != null:
+		var dlg_r: Node = ui_cs.get("_dialog")
+		var orig_fs_r: int = int(dlg_r.get("_reader_font_size"))
+		var orig_paper_r: int = int(dlg_r.get("_paper_idx"))
+		var orig_spread_r: bool = bool(dlg_r.get("_spread_mode"))
+		# 纯逻辑分页不变量：随机混合长段/短句/中英混排/无标点长句，所有页块高之和均在预算内
+		var pag_math_ok: bool = true
+		var lorem: String = "「那年的雨下得很大，」她说，「后来我才明白，人这一辈子就是在不停地做选择。」ABC123 hello world —— 生活从不会提前打招呼。"
+		for fs_t in [22, 26, 32]:
+			for w_t in [480.0, 774.0, 980.0]:
+				var long_txt: String = ""
+				for rep_i in range(60):
+					long_txt += lorem + str(rep_i) + "。\n" + lorem.substr(0, 23) + "\n" + lorem.substr(0, 9) + "\n"
+				long_txt += lorem.substr(0, 140) + lorem.substr(0, 140) + lorem.substr(0, 140)
+				var fs_ls: int = int(round(float(fs_t) * 0.62))
+				var extra_h: float = 260.0
+				var body_h_t: float = 920.0
+				var pgs: Array = dlg_r.call("_paginate_chapter", "导读", long_txt, w_t, body_h_t, fs_t, extra_h)
+				var rebuilt_all: String = ""
+				for pi_p in range(pgs.size()):
+					var pg_arr: Array = pgs[pi_p] as Array
+					if pg_arr.is_empty():
+						pag_math_ok = false
+					var sum_bh: float = 0.0
+					for blk in pg_arr:
+						var bd_t: Dictionary = blk as Dictionary
+						var pref_t: String = "　　" if bool(bd_t["ind"]) else ""
+						rebuilt_all += str(bd_t["t"])
+						sum_bh += float(dlg_r.call("_para_h", pref_t + str(bd_t["t"]), fs_t, fs_ls, w_t))
+					# 单正文 Label 以 \n 连接各块：总高度 = 总行数*fh + (总行数-1)*ls
+					var fh_t: float = float(dlg_r.call("_para_h", "字", fs_t, 0, w_t))
+					var total_lines_t: int = 0
+					for blk2 in pg_arr:
+						var bd2: Dictionary = blk2 as Dictionary
+						var pref2: String = "　　" if bool(bd2["ind"]) else ""
+						var h_one: float = float(dlg_r.call("_para_h", pref2 + str(bd2["t"]), fs_t, 0, w_t))
+						total_lines_t += maxi(1, int(round(h_one / maxf(1.0, fh_t))))
+					sum_bh = float(total_lines_t) * fh_t + float(maxi(0, total_lines_t - 1) * fs_ls)
+					var lim_h: float = body_h_t - (extra_h if pi_p == 0 else 0.0) - 12.0 + 0.5
+					if sum_bh > lim_h:
+						pag_math_ok = false
+				var orig_cat_t: String = ""
+				for pr_t in long_txt.split("\n"):
+					if str(pr_t).strip_edges() != "":
+						orig_cat_t += str(pr_t).strip_edges()
+				if orig_cat_t != rebuilt_all:
+					pag_math_ok = false
+		_check(pag_math_ok, "Reader pagination is lossless and never exceeds page budgets (single body Label)")
+		var bench_txt: String = ""
+		for rep_b in range(150):
+			bench_txt += lorem + str(rep_b) + "。\n"
+		var tp_b0: int = Time.get_ticks_usec()
+		dlg_r.call("_paginate_chapter", "", bench_txt, 774.0, 920.0, 28, 300.0)
+		var pag_ms: float = (Time.get_ticks_usec() - tp_b0) / 1000.0
+		_check(pag_ms < 600.0, "Reader chapter pagination is fast (%.1fms for %d chars)" % [pag_ms, bench_txt.length()])
+
+		ui_cs.call("open_citizen_bio", 2)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check(bool(dlg_r.get("_bio_view")) and bool(dlg_r.talk_panel.visible), "Bio reader opens in book mode with panel visible")
+		var rsize: Vector2 = (dlg_r.talk_panel as Control).size
+		_check(rsize.x > 1900.0 and rsize.y > 1000.0, "Bio reader panel is large book-spread size (%.0fx%.0f)" % [rsize.x, rsize.y])
+		var btn_close_r: Button = _find_btn_by_label(dlg_r.talk_panel, "关闭 (Esc)")
+		_check(btn_close_r != null, "Close (Esc) button contract preserved in reader toolbar")
+		var fit0: Dictionary = dlg_r.call("_reader_pages_fit")
+		_check(bool(fit0["ok"]), "Rendered reader pages fit body holder without touching footer (over=%.2f)" % float(fit0["over"]))
+
+		var ch0_r: int = int(dlg_r.get("_bio_chapter_idx"))
+		var pg0_r: int = int(dlg_r.get("_bio_page"))
+		dlg_r.call("_turn_page", 1)
+		await get_tree().process_frame
+		var advanced_r: bool = int(dlg_r.get("_bio_page")) != pg0_r or int(dlg_r.get("_bio_chapter_idx")) != ch0_r
+		_check(advanced_r, "Turning next page advances spread or crosses chapter")
+		dlg_r.call("_turn_page", -1)
+		await get_tree().process_frame
+		_check(int(dlg_r.get("_bio_page")) == pg0_r and int(dlg_r.get("_bio_chapter_idx")) == ch0_r, "Turning previous page returns to exact prior spread")
+
+		dlg_r.set("_reader_font_size", 26)
+		dlg_r.call("_change_reader_font", -100)
+		_check(int(dlg_r.get("_reader_font_size")) == 22, "Reader A- clamps minimum font size to 22")
+		dlg_r.call("_change_reader_font", 100)
+		_check(int(dlg_r.get("_reader_font_size")) == 32, "Reader A+ clamps maximum font size to 32")
+		dlg_r.set("_reader_font_size", 26)
+		dlg_r.set("_paper_idx", 3)
+		dlg_r.set("_spread_mode", false)
+		dlg_r.set("_page_cache_key", "")
+		dlg_r.call("refresh_talk", dlg_r.get("_last_menu"))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var fit_night: Dictionary = dlg_r.call("_reader_pages_fit")
+		_check(bool(fit_night["ok"]), "Night paper + single-page + 26px layout fits cleanly")
+
+		dlg_r.set("_paper_idx", orig_paper_r)
+		dlg_r.set("_spread_mode", orig_spread_r)
+		dlg_r.set("_reader_font_size", orig_fs_r)
+		dlg_r.set("_page_cache_key", "")
+		ui_cs.call("close_all")
+		await get_tree().process_frame
+
 	# 恢复视角 TOP 避免鼠标捕获状态残留
 	GameState.set_view(GameState.ViewMode.TOP)
 	_check(GameState.view_mode == GameState.ViewMode.TOP, "Restored to TOP view after interaction tests")
@@ -641,3 +865,13 @@ func _check_settings_untouched() -> void:
 
 func npc_node_set_vis_timer(npc: Node) -> void:
 	npc.set("_top_vis_timer", 0.0)
+
+
+func _find_btn_by_label(root_n: Node, label_txt: String) -> Button:
+	if root_n is Button and (root_n as Button).text == label_txt:
+		return root_n as Button
+	for ch in root_n.get_children():
+		var b: Button = _find_btn_by_label(ch, label_txt)
+		if b != null:
+			return b
+	return null

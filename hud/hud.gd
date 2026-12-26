@@ -37,6 +37,7 @@ var _dialog_title: Label
 var _dialog_body: Label
 var _dialog_buttons: HBoxContainer
 var _dialog_vbox: VBoxContainer
+var _dialog_font: Font = null
 
 var _view_buttons: Dictionary = {}
 var _time_buttons: Dictionary = {}
@@ -460,34 +461,56 @@ func _build_help() -> void:
 
 func _build_dialog() -> void:
 	_dialog_panel = PanelContainer.new()
-	_dialog_panel.add_theme_stylebox_override("panel", _panel_style(0.95))
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color(0.05, 0.07, 0.11, 0.97)
+	ds.border_color = Color(0.98, 0.78, 0.36, 0.9)
+	ds.set_border_width_all(2)
+	ds.set_corner_radius_all(14)
+	ds.content_margin_left = 34.0
+	ds.content_margin_right = 34.0
+	ds.content_margin_top = 26.0
+	ds.content_margin_bottom = 26.0
+	_dialog_panel.add_theme_stylebox_override("panel", ds)
+	_dialog_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dialog_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(_dialog_panel)
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"])
+	sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	sf.multichannel_signed_distance_field = true
+	sf.msdf_size = 64
+	sf.msdf_pixel_range = 8
+	_dialog_font = sf
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 22)
 	_dialog_panel.add_child(vbox)
 	_dialog_vbox = vbox
 	_dialog_title = Label.new()
-	_fonted(_dialog_title, 27)
+	_dialog_title.add_theme_font_override("font", _dialog_font)
+	_dialog_title.add_theme_font_size_override("font_size", 40)
 	_dialog_title.add_theme_color_override("font_color", ACTIVE_COLOR)
 	vbox.add_child(_dialog_title)
 	_dialog_body = Label.new()
-	_fonted(_dialog_body, 23)
-	_dialog_body.add_theme_color_override("font_color", TEXT_COLOR)
-	_dialog_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dialog_body.custom_minimum_size = Vector2(720.0, 80.0)
+	_dialog_body.add_theme_font_override("font", _dialog_font)
+	_dialog_body.add_theme_font_size_override("font_size", 34)
+	_dialog_body.add_theme_color_override("font_color", Color(0.98, 0.98, 0.97))
+	_dialog_body.add_theme_constant_override("line_spacing", 12)
+	_dialog_body.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_dialog_body.custom_minimum_size = Vector2(1180.0, 120.0)
 	_dialog_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	vbox.add_child(_dialog_body)
 	_dialog_buttons = HBoxContainer.new()
-	_dialog_buttons.add_theme_constant_override("separation", 14)
+	_dialog_buttons.add_theme_constant_override("separation", 20)
+	_dialog_buttons.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	vbox.add_child(_dialog_buttons)
 	_dialog_panel.anchor_left = 0.5
 	_dialog_panel.anchor_right = 0.5
 	_dialog_panel.anchor_top = 0.5
 	_dialog_panel.anchor_bottom = 0.5
-	_dialog_panel.offset_left = -420.0
-	_dialog_panel.offset_right = 420.0
-	_dialog_panel.offset_top = -180.0
-	_dialog_panel.offset_bottom = 180.0
+	_dialog_panel.offset_left = -660.0
+	_dialog_panel.offset_right = 660.0
+	_dialog_panel.offset_top = -220.0
+	_dialog_panel.offset_bottom = 220.0
 	_dialog_panel.visible = false
 
 
@@ -658,15 +681,18 @@ func _on_dialog_opened(title: String, body: String, options: Array) -> void:
 	for opt in options:
 		var oid: String = str(opt.get("id", "close"))
 		var b: Button = _make_button(str(opt.get("label", "继续")), func() -> void: _on_dialog_option(oid))
-		_fonted(b, 22)
-		b.add_theme_stylebox_override("normal", _button_style(Color(0.40, 0.30, 0.20, 0.95)))
-		b.custom_minimum_size = Vector2(0.0, 48.0)
+		b.add_theme_font_override("font", _dialog_font)
+		b.add_theme_font_size_override("font_size", 30)
+		b.add_theme_color_override("font_color", Color(0.99, 0.98, 0.95))
+		b.add_theme_stylebox_override("normal", _button_style(Color(0.36, 0.26, 0.16, 0.98)))
+		b.add_theme_stylebox_override("hover", _button_style(Color(0.48, 0.35, 0.20, 1.0)))
+		b.custom_minimum_size = Vector2(240.0, 70.0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dialog_buttons.add_child(b)
-	# 按文本行数收紧面板高度，避免大片空白黑底；宽度 780 逻辑像素下每行约 26 个汉字
-	var est_lines: int = maxi(2, int(ceil(float(body.length()) / 25.0))) + body.count("
-")
-	_dialog_body.custom_minimum_size = Vector2(740.0, float(est_lines) * 34.0 + 12.0)
-	var panel_h: float = clampf(_dialog_vbox.get_combined_minimum_size().y + 34.0, 270.0, 560.0)
+	# 宽度 1180 逻辑像素、字号 34：每行约 31~33 个汉字
+	var est_lines: int = maxi(2, int(ceil(float(body.length()) / 31.0))) + body.count("\n")
+	_dialog_body.custom_minimum_size = Vector2(1180.0, float(est_lines) * 52.0 + 18.0)
+	var panel_h: float = clampf(_dialog_vbox.get_combined_minimum_size().y + 64.0, 380.0, 1180.0)
 	_dialog_panel.offset_top = -panel_h * 0.5
 	_dialog_panel.offset_bottom = panel_h * 0.5
 	_dialog_panel.visible = true

@@ -16,7 +16,7 @@ const RING_CIRCLE_R: float = 0.232
 const RIM_TUBE_R: float = 0.014
 const SCORE_HOLE_R: float = 0.104
 const CONTEST_DURATION: float = 60.0
-const CHARGE_RATE: float = 0.92
+const CHARGE_RATE: float = 0.95
 const RETURN_DUR: float = 0.36
 const BEST_PATH: String = "user://basketball_best.json"
 
@@ -90,7 +90,20 @@ var _shot_money: bool = false
 var _bank_guide: bool = false
 var _bank_guide_used: bool = false
 var _bank_target: Vector3 = Vector3.ZERO
-var _aim_offset: Vector2 = Vector2.ZERO
+var _charge_time_held: float = 0.0
+var _dribble_t: float = 0.0
+var _dribble_sin_prev: float = 0.0
+var _dribble_snd_cd: float = 0.0
+var _free_look_lock_t: float = 0.0
+var _pump_anim_t: float = 0.0
+var _contest_override: float = -1.0
+var _npcs_ref: Node = null
+var _fb_rating: String = ""
+var _fb_rating_en: String = ""
+var _fb_type: String = ""
+var _fb_open: String = ""
+var _fb_open_good: bool = true
+var _fb_result: String = ""
 var _charge_over_t: float = 0.0
 var _charge_buffered: bool = false
 
@@ -729,6 +742,9 @@ func enter_minigame() -> bool:
 	_player = get_parent().get_node_or_null("Player") as CharacterBody3D
 	if _player == null:
 		return false
+	var pp0: Vector3 = _player.global_position
+	if Vector2(pp0.x - COURT_CENTER.x, pp0.z - COURT_CENTER.y).length() > 22.0:
+		return false
 	if GameState.view_mode != GameState.ViewMode.FP:
 		GameState.set_view(GameState.ViewMode.FP)
 	if GameState.dialog_active:
@@ -739,7 +755,9 @@ func enter_minigame() -> bool:
 	GameState.set_shooting_active(true)
 	set_mode(_last_mode, true)
 	_player.call("set_minigame_lock", true)
-	_aim_offset = Vector2.ZERO
+	_free_look_lock_t = 0.0
+	_charge_time_held = 0.0
+	_pump_anim_t = 0.0
 	charging = false
 	charge = 0.0
 	shot_perfect = false
@@ -802,7 +820,10 @@ func set_mode(new_mode: String, keep_internal: bool = false) -> void:
 	charge_over_reset()
 	release_feedback = ""
 	result_popup = ""
-	_aim_offset = Vector2.ZERO
+	_charge_time_held = 0.0
+	_pump_anim_t = 0.0
+	_fb_rating = ""
+	_fb_result = ""
 	_set_court_free_mode(mode == "practice")
 	if active_minigame:
 		if mode == "contest":
@@ -835,7 +856,10 @@ func cycle_spot(step: int) -> void:
 	if charging:
 		return
 	_practice_spot = posmod(_practice_spot + step, SPOTS.size())
-	_aim_offset = Vector2.ZERO
+	_charge_time_held = 0.0
+	_pump_anim_t = 0.0
+	_fb_rating = ""
+	_fb_result = ""
 	if _ball_state == "held" or _ball_state == "rest":
 		_move_player_to_current_spot()
 		_reset_ball_to_hand()
@@ -857,14 +881,15 @@ func _is_money_ball_now() -> bool:
 
 
 func current_spot_label() -> String:
-	var idx: int = _current_spot_index()
-	var nm: String = str((SPOTS[idx] as Dictionary)["name"])
-	var sp_local: Vector3 = (SPOTS[idx] as Dictionary)["pos"] as Vector3
-	var d: float = Vector2(sp_local.x - RIM_LOCAL.x, sp_local.z - RIM_LOCAL.z).length()
 	if mode == "contest":
-		return "球架 %d/5 · %s · 距离 %.2fm" % [rack_idx + 1, nm, d]
+		var idx_c: int = _current_spot_index()
+		var sp_local: Vector3 = (SPOTS[idx_c] as Dictionary)["pos"] as Vector3
+		var nm_c: String = str((SPOTS[idx_c] as Dictionary)["name"])
+		var d_c: float = Vector2(sp_local.x - RIM_LOCAL.x, sp_local.z - RIM_LOCAL.z).length()
+		return "球架 %d/5 · %s · 距离 %.2fm" % [rack_idx + 1, nm_c, d_c]
 	var zone_s: String = "三分线外" if current_ball_points() == 3 else "三分线内"
-	return "%s · 距篮 %.2fm · %d 分球（WASD 走位 · Q 跳点 · 右键回正准星）" % [zone_s, _shot_horizontal_dist(), current_ball_points()]
+	var cov_s: String = "空位" if contest_value() < 0.25 else "干扰"
+	return "%s · 距篮 %.2fm · %d 分球 · %s" % [zone_s, _shot_horizontal_dist(), current_ball_points(), cov_s]
 
 
 func _move_player_to_current_spot() -> void:
@@ -873,12 +898,8 @@ func _move_player_to_current_spot() -> void:
 	var idx: int = _current_spot_index()
 	var sp_local: Vector3 = (SPOTS[idx] as Dictionary)["pos"] as Vector3
 	var wp: Vector3 = to_global(Vector3(sp_local.x, COURT_Y + 0.83, sp_local.z))
-	_player.call("teleport_to", wp, _rim_w + Vector3(0.0, 0.2, 0.0))
+	_player.call("teleport_to", wp, _rim_w)
 	_player.call("set_minigame_lock", true)
-
-
-func _shot_start_player_pos() -> Vector3:
-	return _player.global_position
 
 
 func _fire_factor() -> float:
@@ -893,67 +914,87 @@ func _shot_horizontal_dist() -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
+# ---------- 2K 防守干扰（附近 2.6m 内路人/店主越近干扰越大） ----------
+func contest_value() -> float:
+	if _contest_override >= 0.0:
+		return _contest_override
+	if _npcs_ref == null and get_parent() != null:
+		_npcs_ref = get_parent().get_node_or_null("NPCs")
+	if _npcs_ref == null or _player == null:
+		return 0.0
+	var humans: Variant = _npcs_ref.get("_humans")
+	if not (humans is Array):
+		return 0.0
+	var my_p: Vector3 = _player.global_position
+	var min_d: float = 99.0
+	for h_it in humans as Array:
+		var h: Dictionary = h_it as Dictionary
+		if not bool(h.get("active", false)) or bool(h.get("indoors", false)) or bool(h.get("ghost", false)):
+			continue
+		if str(h.get("state", "")) == "sit":
+			continue
+		var hp: Vector2 = h["pos"] as Vector2
+		var dd: float = Vector2(hp.x - my_p.x, hp.y - my_p.z).length()
+		min_d = minf(min_d, dd)
+	return clampf((2.6 - min_d) / 2.0, 0.0, 1.0)
+
+
+# ---------- 2K 投篮条参数：甜区位置随距离上移，甜区宽度随射程收窄、受干扰缩窄 ----------
 func current_ideal_power() -> float:
 	return ideal_power_for_distance(_shot_horizontal_dist())
 
 
 func ideal_power_for_distance(d: float) -> float:
-	# 距离越远需要越多蓄力：罚球约 0.44、标准三分约 0.52、10m 约 0.62、16m 超远约 0.81
-	return clampf(0.38 + (d - 2.5) * 0.032, 0.36, 0.85)
-
-
-func _close_factor(d: float) -> float:
-	return clampf((10.5 - d) / 8.0, 0.0, 1.0)
+	# 模拟起跳-举球-出手点节奏：近投甜区靠前(低)，远投举到更高更晚的位置
+	return clampf(0.45 + (d - 4.2) * 0.027, 0.43, 0.84)
 
 
 func current_sweet_half() -> float:
-	var base_h: float = lerpf(0.042, 0.068, _close_factor(_shot_horizontal_dist()))
-	return base_h * (1.0 + 0.14 * _fire_factor())
+	var d: float = _shot_horizontal_dist()
+	var base_h: float
+	if d <= 3.2:
+		base_h = 0.070
+	elif d <= 6.2:
+		base_h = lerpf(0.070, 0.058, (d - 3.2) / 3.0)
+	elif d <= 8.2:
+		base_h = lerpf(0.058, 0.046, (d - 6.2) / 2.0)
+	else:
+		base_h = lerpf(0.046, 0.028, clampf((d - 8.2) / 5.0, 0.0, 1.0))
+	return base_h * (1.0 - contest_value() * 0.28) * (1.0 + 0.14 * _fire_factor())
 
 
 func current_perfect_half() -> float:
-	var base_p: float = lerpf(0.010, 0.024, _close_factor(_shot_horizontal_dist()))
-	return base_p * (1.0 + 0.14 * _fire_factor())
+	# 完美绿核约占甜区宽度的 36%（2K 绿窗比例），并随甜区一起受距离与干扰缩放
+	return current_sweet_half() * 0.36
 
 
-func _rim_right_2d() -> Vector2:
-	var ref_p: Vector3 = _player.global_position if _player != null else Vector3(_rim_w.x, 0, _rim_w.z + 7.0)
-	var to_rim := Vector2(_rim_w.x - ref_p.x, _rim_w.z - ref_p.z)
-	if to_rim.length() < 0.05:
-		return Vector2(1, 0)
-	return Vector2(-to_rim.y, to_rim.x).normalized()
-
-
-func _raw_aim_point() -> Vector3:
-	var r2: Vector2 = _rim_right_2d()
-	return Vector3(_rim_w.x + r2.x * _aim_offset.x, RIM_H + _aim_offset.y, _rim_w.z + r2.y * _aim_offset.x)
-
-
-func is_aiming_bank() -> bool:
-	return absf(_aim_offset.x) < 0.30 and _aim_offset.y > 0.06 and _aim_offset.y < 0.48
-
-
-func get_aim_world_point() -> Vector3:
-	var ap: Vector3 = _raw_aim_point()
-	if is_aiming_bank():
-		# 打板时把准星显示在篮板实际命中面上，瞄哪打哪
-		var cam: Camera3D = get_view_camera()
-		if cam != null:
-			var origin: Vector3 = cam.global_position
-			var dir_v: Vector3 = ap - origin
-			if absf(dir_v.z) > 0.001:
-				var t: float = (_board_z_w - origin.z) / dir_v.z
-				if t > 0.2 and t < 30.0:
-					return origin + dir_v * t
-	return ap
+func _shot_type_label() -> String:
+	var d: float = _shot_horizontal_dist()
+	if d < 2.6:
+		return "篮下抛投"
+	if d < 4.5:
+		return "急停中投"
+	if current_ball_points() == 3:
+		return "三分跳投"
+	return "中距离跳投"
 
 
 func release_feedback_color() -> Color:
 	if shot_perfect:
 		return Color(0.25, 1.0, 0.48, 1.0)
-	if release_feedback.begins_with("稍") or release_feedback.begins_with("刚刚"):
+	if release_feedback.begins_with("稍") or release_feedback.begins_with("甜区"):
 		return Color(1.0, 0.82, 0.30, 1.0)
-	return Color(1.0, 0.46, 0.28, 1.0)
+	return Color(1.0, 0.48, 0.28, 1.0)
+
+
+# 供 HUD 读取的 2K Shot Feedback 数据
+func fb_info() -> Dictionary:
+	return {
+		"active": release_feedback != "" and release_feedback_t < 2.6 and not finished,
+		"rating": _fb_rating, "en": _fb_rating_en, "type": _fb_type,
+		"open": _fb_open, "open_good": _fb_open_good, "result": _fb_result,
+		"color": release_feedback_color(),
+	}
 
 
 # ---------------------------------------------------------------------------
@@ -964,17 +1005,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-			apply_mouse_aim(mm.relative.x, mm.relative.y)
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and _free_look_lock_t <= 0.0 and not charging and _player != null:
+			# 自由练习找位置时鼠标自由看路；起跳投篮后镜头自动对筐
+			var cy: float = float(_player.get("_yaw")) - mm.relative.x * 0.0022
+			var cp: float = float(_player.get("_pitch")) - mm.relative.y * 0.0022
+			_player.call("set_look_angles", cy, clampf(cp, -1.25, 1.25))
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			if mb.pressed:
-				_aim_offset = Vector2.ZERO
-			get_viewport().set_input_as_handled()
-			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
@@ -999,10 +1038,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
 		if key.echo:
-			if key.keycode in [KEY_SPACE, KEY_1, KEY_2, KEY_Q, KEY_E, KEY_R, KEY_ESCAPE, KEY_TAB]:
+			if key.keycode in [KEY_SPACE, KEY_F, KEY_1, KEY_2, KEY_Q, KEY_E, KEY_R, KEY_ESCAPE, KEY_TAB]:
 				get_viewport().set_input_as_handled()
 			return
-		if key.keycode == KEY_SPACE:
+		# 投篮键：F / 空格（与鼠标左键等价，2K Shoot Button）
+		if key.keycode in [KEY_SPACE, KEY_F]:
 			if key.pressed:
 				start_charge()
 			elif charging:
@@ -1020,7 +1060,7 @@ func _input(event: InputEvent) -> void:
 				KEY_2:
 					set_mode("contest")
 				KEY_Q:
-					cycle_spot(-1)
+					cycle_spot(1)
 				KEY_E:
 					pass
 				KEY_R:
@@ -1028,17 +1068,6 @@ func _input(event: InputEvent) -> void:
 				_:
 					return
 			get_viewport().set_input_as_handled()
-
-
-func apply_mouse_aim(dx: float, dy: float) -> void:
-	# 瞄准点始终明显跟随鼠标移动（大范围：±3.2m 横向、上下到篮板外）
-	_aim_offset.x = clampf(_aim_offset.x + dx * 0.0042, -3.2, 3.2)
-	_aim_offset.y = clampf(_aim_offset.y - dy * 0.0036, -1.0, 1.4)
-	if mode == "practice" and not charging and _player != null:
-		# 镜头同时平滑环顾（弱跟随，不抵消准星位移）
-		var cur_yaw: float = float(_player.get("_yaw")) - dx * 0.0012
-		var cur_pitch: float = float(_player.get("_pitch")) - dy * 0.0010
-		_player.call("set_look_angles", cur_yaw, clampf(cur_pitch, -1.25, 1.25))
 
 
 func start_charge() -> void:
@@ -1051,8 +1080,11 @@ func start_charge() -> void:
 		return
 	charging = true
 	charge = 0.0
+	_charge_time_held = 0.0
 	charge_over_reset()
 	shot_perfect = false
+	_pump_anim_t = 0.0
+	_free_look_lock_t = 1.6
 
 
 func release_shot() -> void:
@@ -1061,6 +1093,21 @@ func release_shot() -> void:
 		return
 	charging = false
 	charge_over_reset()
+	if _charge_time_held < 0.14:
+		# 2K 投篮假动作（Pump Fake）：轻点虚举不投，不计出手也不耗球
+		_pump_anim_t = 0.34
+		_free_look_lock_t = 0.35
+		_fb_rating = "投篮假动作"
+		_fb_rating_en = "PUMP FAKE"
+		_fb_type = _shot_type_label()
+		_fb_open = "未出手"
+		_fb_open_good = true
+		_fb_result = "轻点虚晃 · 不消耗球数"
+		release_feedback = "投篮假动作"
+		release_feedback_t = 0.0
+		charge = 0.0
+		return
+	_free_look_lock_t = 0.95
 	_shoot_with_charge_value(charge)
 
 
@@ -1074,12 +1121,12 @@ func request_ball() -> void:
 func _recall_ball_now() -> void:
 	charging = false
 	charge = 0.0
+	_charge_time_held = 0.0
 	_bank_guide = false
 	_bank_guide_used = false
 	_ball_vel = Vector3.ZERO
 	_ball_state = "held"
 	_reset_shot_flags()
-	_aim_offset = Vector2.ZERO
 
 
 func _reset_shot_flags() -> void:
@@ -1094,16 +1141,38 @@ func _reset_shot_flags() -> void:
 
 
 func _hand_ball_pos() -> Vector3:
+	return _hand_ball_pos_for(charge, charging)
+
+
+func _hand_ball_pos_for(pose_charge: float, is_charge_pose: bool) -> Vector3:
 	var cam: Camera3D = get_view_camera()
 	if cam == null:
 		return _rim_w + Vector3(0, -1.0, 6.0)
 	var basis: Basis = cam.global_transform.basis
-	var fwd: Vector3 = -basis.z
+	var fwd_v: Vector3 = -basis.z
+	var fwd: Vector3 = Vector3(fwd_v.x, 0.0, fwd_v.z).normalized()
 	var right: Vector3 = basis.x
-	var rise: float = clampf(charge / maxf(current_ideal_power(), 0.3), 0.0, 1.0) if charging else 0.0
-	var hold_h: float = lerpf(-0.48, -0.19, rise)
-	var hold_fwd: float = lerpf(0.64, 0.70, rise)
-	return cam.global_position + fwd * hold_fwd + right * lerpf(0.36, 0.28, rise) + Vector3(0.0, hold_h, 0.0)
+	right.y = 0.0
+	right = right.normalized()
+	var hold_h: float
+	var hold_fwd: float
+	var right_d: float
+	if is_charge_pose:
+		# 起跳举球：球在视野右前方由胸前举到出手点，不遮篮筐中心且大小自然
+		var rise: float = clampf(pose_charge / maxf(current_ideal_power(), 0.25), 0.0, 1.0)
+		var sm: float = rise * rise * (3.0 - 2.0 * rise)
+		hold_h = lerpf(-0.46, 0.22, sm)
+		hold_fwd = lerpf(0.70, 0.78, sm)
+		right_d = lerpf(0.34, 0.28, sm)
+	else:
+		# 原地/行进间运球：体侧右下方拍球；假动作时快速虚举一下
+		hold_h = -0.58 + absf(sin(_dribble_t)) * 0.24
+		if _pump_anim_t > 0.0:
+			var pt: float = clampf(_pump_anim_t / 0.34, 0.0, 1.0)
+			hold_h += sin(pt * PI) * 0.24
+		hold_fwd = 0.76
+		right_d = 0.34
+	return cam.global_position + fwd * hold_fwd + right * right_d + Vector3(0.0, hold_h, 0.0)
 
 
 func _reset_ball_to_hand() -> void:
@@ -1148,14 +1217,13 @@ func _arc_velocity(p0: Vector3, pt: Vector3, apex_y: float) -> Vector3:
 func _shoot_with_charge_value(p_val: float, forced_bank: bool = false) -> void:
 	if _ball_state != "held":
 		return
-	var bank_intent: bool = is_aiming_bank() or forced_bank
 	_shot_money = (mode == "contest" and _is_money_ball_now())
 	_shot_pts = current_ball_points()
 	shot_money = _shot_money
-	_launch_from_pos(_hand_ball_pos(), p_val, current_ideal_power(), bank_intent, _aim_offset.x, true)
+	_launch_from_pos(_hand_ball_pos_for(p_val, true), p_val, current_ideal_power(), forced_bank, true)
 
 
-func _launch_from_pos(release_pos: Vector3, p_val: float, ideal: float, bank_intent: bool, aim_x: float, advance_contest: bool) -> void:
+func _launch_from_pos(release_pos: Vector3, p_val: float, ideal: float, bank_intent: bool, advance_contest: bool) -> void:
 	var sweet_h: float = current_sweet_half()
 	var pf_h: float = current_perfect_half()
 	var err: float = clampf(p_val - ideal, -0.8, 0.6)
@@ -1163,71 +1231,88 @@ func _launch_from_pos(release_pos: Vector3, p_val: float, ideal: float, bank_int
 	_ball_pos = release_pos
 	_ball_vel = Vector3.ZERO
 	_reset_shot_flags()
+	var d_h: float = Vector2(release_pos.x - _rim_w.x, release_pos.z - _rim_w.z).length()
 	var target: Vector3
 	var apex_y: float
-	var to_sh_v := Vector2(release_pos.x - _rim_w.x, release_pos.z - _rim_w.z)
-	var d_h: float = to_sh_v.length()
-	if to_sh_v.length() < 0.05:
-		to_sh_v = Vector2(0.0, 1.0)
-	else:
-		to_sh_v = to_sh_v.normalized()
-	var r2: Vector2 = Vector2(-to_sh_v.y, to_sh_v.x)
-	var far_over: float = maxf(0.0, d_h - 9.0)
-	var pos_sens: float = (1.0 + maxf(0.0, d_h - 4.0) * 0.15) * (1.0 + far_over * 0.12)
-	var lat_user: float = aim_x
 
 	if bank_intent:
-		# 打板：瞄点横向位置映射到篮板内框附近；只有瞄在甜区框内且力度在甜区才引导柔和落筐
-		var square_centered: bool = absf(aim_x) < 0.42 and absf(_aim_offset.y - 0.26) < 0.24
-		var bx: float = clampf(_rim_w.x + aim_x * 0.85, _rim_w.x - 0.75, _rim_w.x + 0.75)
-		var by: float = RIM_H + clampf(_aim_offset.y, 0.06, 0.48) + err * 0.9
-		target = Vector3(bx, by, _board_z_w)
-		_bank_guide = square_centered and absf(err) <= sweet_h
+		# 打板物理回归路径（供自测直接验证篮板碰撞，游戏内正常出手为 2K 自动对筐）
+		target = Vector3(_rim_w.x, RIM_H + 0.24 + err * 0.8, _board_z_w + BALL_R)
+		_bank_guide = absf(err) <= sweet_h
 		_bank_target = Vector3(_rim_w.x + clampf(err * 0.5, -0.03, 0.03), RIM_H, _rim_w.z)
-		apex_y = maxf(release_pos.y, target.y) + 1.0
+		apex_y = maxf(release_pos.y, target.y) + 1.05
 	else:
+		# 2K 自动对筐：落点以篮心为基准，按出手时机早晚决定偏短/偏长与偏差大小
+		var to_sh: Vector2 = Vector2(release_pos.x - _rim_w.x, release_pos.z - _rim_w.z)
+		if to_sh.length() < 0.05:
+			to_sh = Vector2(0.0, 1.0)
+		else:
+			to_sh = to_sh.normalized()
+		var r2 := Vector2(-to_sh.y, to_sh.x)
+		var far_over: float = maxf(0.0, d_h - 9.0)
+		var pos_sens: float = (1.0 + maxf(0.0, d_h - 4.0) * 0.12) * (1.0 + far_over * 0.15) * (1.0 + contest_value() * 0.35)
 		var along_off: float = 0.0
 		var lat_off: float = 0.0
-		if shot_perfect:
-			# 常规射程且瞄在篮心附近：完美节奏空心；超远或瞄偏了都按真实瞄准/散布飞行，绝不硬拐进篮
-			var aim_near: bool = absf(lat_user) <= 0.16
-			if d_h <= 9.0 and aim_near:
-				along_off = 0.0
-				lat_off = 0.0
-				lat_user *= 0.6
-			else:
-				var disp: float = far_over * 0.11 + (0.04 if not aim_near else 0.0)
-				along_off = randf_range(-1.0, 1.0) * disp
-				lat_off = randf_range(-1.0, 1.0) * disp
+		if shot_perfect and far_over <= 0.0:
+			# 常规射程绿窗（完美核）必进空心
+			pass
+		elif shot_perfect:
+			# 超远射程即使节奏完美也有散布，不能百发百中
+			var disp: float = far_over * 0.11
+			along_off = randf_range(-1.0, 1.0) * disp
+			lat_off = randf_range(-1.0, 1.0) * disp
+		elif absf(err) <= sweet_h:
+			# 甜区非完美：越靠甜心越准，靠近甜区边缘容易弹框
+			var ratio: float = clampf((absf(err) - pf_h) / maxf(sweet_h - pf_h, 0.005), 0.0, 1.0)
+			var mag: float = lerpf(0.05, 0.20, ratio * 0.6 + ratio * ratio * 0.4) * pos_sens
+			along_off = -signf(err) * mag
+			lat_off = randf_range(-0.035, 0.035) * pos_sens
 		else:
-			along_off = -err * 2.55 * pos_sens
-			lat_off = (randf_range(-1.0, 1.0) * (0.022 + maxf(0.0, absf(err) - pf_h) * 0.9)) * pos_sens * (1.0 - 0.2 * _fire_factor())
-		# 背后逆板方向惩罚
-		var behind_pen: float = 0.0
-		if (release_pos.z - _rim_w.z) < -0.4:
-			behind_pen = randf_range(-0.12, 0.12) * (1.0 + absf(err) * 3.0)
-		var lat_total: float = lat_user + lat_off + behind_pen
-		target = Vector3(_rim_w.x + r2.x * lat_total + to_sh_v.x * along_off, RIM_H + along_off * 0.10, _rim_w.z + r2.y * lat_total + to_sh_v.y * along_off)
-		var arc_base: float = 1.28 + d_h * 0.06 + maxf(0.0, _aim_offset.y - 0.2) * 0.25
-		apex_y = maxf(release_pos.y, RIM_H) + arc_base
+			along_off = -signf(err) * (0.38 + (absf(err) - sweet_h) * 3.4) * pos_sens
+			lat_off = randf_range(-1.0, 1.0) * (0.10 + absf(err) * 1.5) * pos_sens
+		var base_xz := Vector2(_rim_w.x, _rim_w.z) + to_sh * along_off + r2 * lat_off
+		target = Vector3(base_xz.x, RIM_H, base_xz.y)
+		apex_y = maxf(release_pos.y, RIM_H) + (1.05 + d_h * 0.055 if d_h < 3.2 else 1.22 + d_h * 0.058)
+
 	_ball_vel = _arc_velocity(release_pos, target, apex_y)
 	_ball_state = "flying"
 	shots_taken += 1
 
-	if shot_perfect and not (d_h > 9.0 or absf(aim_x) > 0.16):
+	# 2K Shot Feedback：时机评级 + 投篮类型 + 空位/干扰
+	var contested_now: bool = contest_value() >= 0.25
+	_fb_type = _shot_type_label()
+	_fb_open = "干扰 CONTESTED" if contested_now else "空位 OPEN"
+	_fb_open_good = not contested_now
+	_fb_result = "球在空中…"
+	if shot_perfect:
+		_fb_rating = "完美出手"
+		_fb_rating_en = "EXCELLENT" if d_h <= 9.0 else "EXCELLENT · 超远"
 		release_feedback = "完美出手！"
-	elif shot_perfect:
-		release_feedback = "出手很稳（超远/偏瞄）"
-	elif err < -sweet_h:
-		release_feedback = "太早 · 力道偏小"
-	elif err > sweet_h:
-		release_feedback = "太晚 · 力道偏大"
-	elif err < -pf_h:
-		release_feedback = "稍早 · 偏短"
-	elif err > pf_h:
-		release_feedback = "稍晚 · 偏长"
+	elif absf(err) <= sweet_h:
+		if err < 0.0:
+			_fb_rating = "稍早"
+			_fb_rating_en = "Slightly Early"
+			release_feedback = "稍早 · 偏短"
+		else:
+			_fb_rating = "稍晚"
+			_fb_rating_en = "Slightly Late"
+			release_feedback = "稍晚 · 偏长"
+	elif err < 0.0:
+		if err < -0.16:
+			_fb_rating = "太早"
+			_fb_rating_en = "Very Early"
+		else:
+			_fb_rating = "偏早"
+			_fb_rating_en = "Early"
+		release_feedback = _fb_rating + " · 力道偏小"
 	else:
-		release_feedback = "甜区出手"
+		if err > 0.16:
+			_fb_rating = "太晚"
+			_fb_rating_en = "Very Late"
+		else:
+			_fb_rating = "偏晚"
+			_fb_rating_en = "Late"
+		release_feedback = _fb_rating + " · 力道偏大"
 	release_feedback_t = 0.0
 
 	_charge_buffered = false
@@ -1273,6 +1358,9 @@ func _process(delta: float) -> void:
 	release_feedback_t += delta
 	result_popup_t += delta
 	_rim_sfx_cd = maxf(0.0, _rim_sfx_cd - delta)
+	_free_look_lock_t = maxf(0.0, _free_look_lock_t - delta)
+	_pump_anim_t = maxf(0.0, _pump_anim_t - delta)
+	_dribble_snd_cd = maxf(0.0, _dribble_snd_cd - delta)
 
 	if not active_minigame:
 		return
@@ -1280,7 +1368,15 @@ func _process(delta: float) -> void:
 		exit_minigame()
 		return
 
+	if _ball_state == "held" and not charging:
+		_dribble_t += delta * 8.2
+		var ds_now: float = sin(_dribble_t)
+		if _dribble_sin_prev > 0.0 and ds_now <= 0.0 and _dribble_snd_cd <= 0.0:
+			_play_world_sfx(_sfx_bounce, _ball_pos, 0.22, randf_range(0.86, 0.96))
+			_dribble_snd_cd = 0.25
+		_dribble_sin_prev = ds_now
 	if charging and _ball_state == "held":
+		_charge_time_held += delta
 		charge = minf(1.0, charge + CHARGE_RATE * delta)
 		if charge >= 1.0:
 			_charge_over_t += delta
@@ -1296,23 +1392,21 @@ func _process(delta: float) -> void:
 func _update_camera_look(dt: float = 0.016) -> void:
 	if _player == null:
 		return
-	# 练习非蓄力状态完全自由视角，不强行扳回篮筐
-	if mode == "practice" and not charging:
+	if mode == "practice" and not charging and _free_look_lock_t <= 0.0:
 		return
 	var cam: Camera3D = get_view_camera()
 	if cam == null:
 		return
-	var target: Vector3 = Vector3(_rim_w.x + _aim_offset.x * 0.35, RIM_H + 0.16 + _aim_offset.y * 0.28, _rim_w.z)
+	# 自动朝筐：视线落在篮筐上方一点，举球期快速正对、出手后余光看球
+	var target: Vector3 = Vector3(_rim_w.x, RIM_H + 0.08, _rim_w.z)
 	var d: Vector3 = (target - cam.global_position).normalized()
 	var yaw: float = atan2(-d.x, -d.z)
 	var pitch: float = asin(clampf(d.y, -1.0, 1.0))
 	if mode == "practice":
-		# 按住投篮键像 2K 起球转身一样迅速正对篮筐（起球约 0.6s，转身 ~0.2s 完成）
 		var cur_yaw: float = float(_player.get("_yaw"))
 		var cur_pitch: float = float(_player.get("_pitch"))
-		var ny: float = lerp_angle(cur_yaw, yaw, minf(1.0, dt * 14.0))
-		var np: float = lerpf(cur_pitch, pitch, minf(1.0, dt * 12.0))
-		_player.call("set_look_angles", ny, np)
+		var rate: float = 15.0 if charging else 6.5
+		_player.call("set_look_angles", lerp_angle(cur_yaw, yaw, minf(1.0, dt * rate)), lerpf(cur_pitch, pitch, minf(1.0, dt * rate)))
 	else:
 		_player.call("set_look_angles", yaw, pitch)
 
@@ -1331,7 +1425,7 @@ func _step_sim(dt: float) -> void:
 				buzzer_pending = true
 
 	if _ball_state == "flying":
-		var n: int = maxi(1, int(ceil(dt / (1.0 / 240.0))))
+		var n: int = maxi(1, int(ceil(dt / (1.0 / 480.0))))
 		var h: float = dt / float(n)
 		for i in range(n):
 			_integrate_ball(h)
@@ -1415,6 +1509,7 @@ func _integrate_ball(h: float) -> void:
 			_ground_hit = true
 			if not _goal_scored:
 				result_popup = "三不沾…" if (not _touched_rim and not _touched_board) else "打铁弹出"
+				_fb_result = "未中 · 三不沾" if (not _touched_rim and not _touched_board) else "未中 · 弹框而出"
 				result_popup_t = 0.0
 	if _ground_hit and absf(_ball_vel.y) < 0.05:
 		_ball_vel.x = move_toward(_ball_vel.x, 0.0, h * 4.0)
@@ -1525,6 +1620,7 @@ func _on_goal() -> void:
 		label = "颠进 +%d" % pts
 	result_popup = ("连中 x%d · " % streak if streak >= 3 else "") + label
 	result_popup_t = 0.0
+	_fb_result = ("完美绿窗 +%d" % pts if (shot_perfect and not _touched_rim and not _touched_board) else label)
 	_play_world_sfx(_sfx_swish, _rim_w, 0.85, 1.0 if not _touched_rim else 0.9)
 	if shot_perfect or streak % 3 == 0:
 		_play_ui_sfx(_sfx_chime, 0.4)
@@ -1581,57 +1677,51 @@ func _snapshot() -> Dictionary:
 		"streak": streak, "best_streak": best_streak, "time": contest_time, "buzzer": buzzer_pending,
 		"fin": finished, "res": result_data.duplicate(), "rack": rack_idx, "ball": ball_in_rack,
 		"rack_res": rack_ball_results.duplicate(), "ball_state": _ball_state, "pos": _ball_pos, "vel": _ball_vel,
-		"ret_t": _return_t, "pending": _pending_spot_move, "aim": _aim_offset, "charging": charging, "charge": charge,
+		"ret_t": _return_t, "pending": _pending_spot_move, "charging": charging, "charge": charge,
+		"charge_held": _charge_time_held, "pump_t": _pump_anim_t, "lock_t": _free_look_lock_t, "cov_ov": _contest_override,
 		"perfects": _perfects, "money_pts": _money_pts, "p_spot": _practice_spot, "shot_pts": _shot_pts,
 		"shot_money": _shot_money, "popup": result_popup, "fb": release_feedback, "shot_perfect": shot_perfect,
+		"fbr": _fb_result, "fbrating": _fb_rating,
 	}
 
 
-func _restore(s: Dictionary) -> void:
-	active_minigame = bool(s["active"])
-	mode = str(s["mode"])
-	score = int(s["score"])
-	shots_taken = int(s["shots"])
-	makes = int(s["makes"])
-	streak = int(s["streak"])
-	best_streak = int(s["best_streak"])
-	contest_time = float(s["time"])
-	buzzer_pending = bool(s["buzzer"])
-	finished = bool(s["fin"])
-	result_data = (s["res"] as Dictionary).duplicate()
-	rack_idx = int(s["rack"])
-	ball_in_rack = int(s["ball"])
-	rack_ball_results = (s["rack_res"] as Array).duplicate()
-	_ball_state = str(s["ball_state"])
-	_ball_pos = s["pos"] as Vector3
-	_ball_vel = s["vel"] as Vector3
-	_return_t = float(s["ret_t"])
-	_pending_spot_move = bool(s["pending"])
-	_aim_offset = s["aim"] as Vector2
-	charging = bool(s["charging"])
-	charge = float(s["charge"])
-	_perfects = int(s["perfects"])
-	_money_pts = int(s["money_pts"])
-	_practice_spot = int(s["p_spot"])
-	_shot_pts = int(s["shot_pts"])
-	_shot_money = bool(s["shot_money"])
-	shot_perfect = bool(s.get("shot_perfect", false))
-	shot_money = bool(s.get("shot_money", false))
-	result_popup = str(s["popup"])
-	release_feedback = str(s["fb"])
-	_bank_guide = false
-	_bank_guide_used = false
-	_reset_shot_flags_keep_result()
-
-
-func _reset_shot_flags_keep_result() -> void:
-	# _restore 后仅清理临时碰撞/引导标志，球位置速度按快照原样恢复
+func _restore(snap_d: Dictionary) -> void:
+	active_minigame = bool(snap_d["active"])
+	mode = str(snap_d["mode"])
+	score = int(snap_d["score"])
+	shots_taken = int(snap_d["shots"])
+	makes = int(snap_d["makes"])
+	streak = int(snap_d["streak"])
+	best_streak = int(snap_d["best_streak"])
+	contest_time = float(snap_d["time"])
+	buzzer_pending = bool(snap_d["buzzer"])
+	finished = bool(snap_d["fin"])
+	result_data = (snap_d["res"] as Dictionary).duplicate()
+	rack_idx = int(snap_d["rack"])
+	ball_in_rack = int(snap_d["ball"])
+	rack_ball_results = (snap_d["rack_res"] as Array).duplicate()
+	_ball_state = str(snap_d["ball_state"])
+	_ball_pos = snap_d["pos"] as Vector3
+	_ball_vel = snap_d["vel"] as Vector3
+	_return_t = float(snap_d["ret_t"])
+	_pending_spot_move = bool(snap_d["pending"])
+	charging = bool(snap_d["charging"])
+	charge = float(snap_d["charge"])
+	_charge_time_held = float(snap_d["charge_held"])
+	_pump_anim_t = float(snap_d["pump_t"])
+	_free_look_lock_t = float(snap_d["lock_t"])
+	_contest_override = float(snap_d["cov_ov"])
+	_perfects = int(snap_d["perfects"])
+	_money_pts = int(snap_d["money_pts"])
+	_practice_spot = int(snap_d["p_spot"])
+	_shot_pts = int(snap_d["shot_pts"])
+	_shot_money = bool(snap_d["shot_money"])
+	result_popup = str(snap_d["popup"])
+	release_feedback = str(snap_d["fb"])
+	shot_perfect = bool(snap_d["shot_perfect"])
+	_fb_result = str(snap_d["fbr"])
+	_fb_rating = str(snap_d["fbrating"])
 	_reset_shot_flags()
-
-
-func current_ideal_power_at(world_stand: Vector3) -> float:
-	var d: float = Vector2(world_stand.x - _rim_w.x, world_stand.z - _rim_w.z).length()
-	return ideal_power_for_distance(d)
 
 
 func debug_sim_shot(spot_index: int, err_from_ideal: float, bank: bool = false) -> Dictionary:
@@ -1640,9 +1730,9 @@ func debug_sim_shot(spot_index: int, err_from_ideal: float, bank: bool = false) 
 	var snap: Dictionary = _snapshot()
 	var saved_pp: Vector3 = _player.global_position if _player != null else Vector3.ZERO
 	var saved_pv: Vector3 = _player.velocity if _player != null else Vector3.ZERO
-	var saved_pmode: int = GameState.view_mode
 	var saved_cam_basis: Basis = (_player.get_node("Camera3D") as Camera3D).global_transform.basis if _player != null else Basis.IDENTITY
 	var saved_net_kick: float = _net_kick
+	var saved_cov: float = _contest_override
 	var sp_local: Vector3 = (SPOTS[clampi(spot_index, 0, 5)] as Dictionary)["pos"] as Vector3
 	var stand_w: Vector3 = to_global(Vector3(sp_local.x, COURT_Y + 0.83, sp_local.z))
 
@@ -1653,18 +1743,15 @@ func debug_sim_shot(spot_index: int, err_from_ideal: float, bank: bool = false) 
 	shots_taken = 0
 	makes = 0
 	streak = 0
+	_contest_override = 0.0
 	if _player != null:
-		_player.call("teleport_to", stand_w, Vector3(_rim_w.x, _rim_w.y + 0.2, _rim_w.z))
+		_player.call("teleport_to", stand_w, _rim_w)
 	_practice_spot = clampi(spot_index, 0, 5)
-	_aim_offset = Vector2(0.0, 0.32) if bank else Vector2.ZERO
-	_update_camera_look()
-	# 让相机变换立即结算再算持球点
 	if _player != null:
-		(_player.get_node("Camera3D") as Camera3D).look_at(_rim_w + Vector3(_aim_offset.x * 0.35, 0.16 + _aim_offset.y * 0.28, 0), Vector3.UP)
-	charging = true
-	charge = 0.0
+		(_player.get_node("Camera3D") as Camera3D).look_at(_rim_w, Vector3.UP)
 	var ideal: float = current_ideal_power()
 	charge = clampf(ideal + err_from_ideal, 0.0, 1.0)
+	_charge_time_held = 0.6
 	charging = false
 	_ball_state = "held"
 	_shoot_with_charge_value(charge, bank)
@@ -1685,14 +1772,10 @@ func debug_sim_shot(spot_index: int, err_from_ideal: float, bank: bool = false) 
 		if _ball_state == "returning" or _ball_state == "held":
 			break
 	var out: Dictionary = {
-		"made": made_goal,
-		"swish": swish_clean,
-		"rim": _touched_rim,
-		"board": touched_board,
-		"perfect": shot_perfect,
-		"score_delta": score,
-		"steps": steps,
+		"made": made_goal, "swish": swish_clean, "rim": _touched_rim, "board": touched_board,
+		"perfect": shot_perfect, "score_delta": score, "steps": steps,
 	}
+	_contest_override = saved_cov
 	_restore(snap)
 	if _player != null:
 		_player.global_position = saved_pp

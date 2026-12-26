@@ -66,11 +66,46 @@ static func bible_for_key(key: String) -> Dictionary:
 	return _bibles_by_key.get(key, {}) as Dictionary
 
 
+# 人生转折点按年龄稳定升序排列，保证讲述时先后次序与书稿章节一致
+static func _sorted_tps(raw_tps: Array) -> Array:
+	var out: Array = []
+	for i in range(raw_tps.size()):
+		if raw_tps[i] is Dictionary:
+			out.append({"age": int((raw_tps[i] as Dictionary).get("age", 18)), "event": str((raw_tps[i] as Dictionary).get("event", "")), "imprints": ((raw_tps[i] as Dictionary).get("imprints", []) as Array).duplicate() if (raw_tps[i] as Dictionary).get("imprints", []) is Array else [], "_ord": i})
+	for i in range(1, out.size()):
+		var cur: Dictionary = out[i]
+		var j: int = i - 1
+		while j >= 0 and (int((out[j] as Dictionary)["age"]) > int(cur["age"]) or (int((out[j] as Dictionary)["age"]) == int(cur["age"]) and int((out[j] as Dictionary)["_ord"]) > int(cur["_ord"]))):
+			out[j + 1] = out[j]
+			j -= 1
+		out[j + 1] = cur
+	for d_it in out:
+		(d_it as Dictionary).erase("_ord")
+	return out
+
+
+# 将叙述片段中指代本人的「他」替换为对应性别代词（保护「其他」「他们」等词）
+static func pronoun_text(text_s: String, pron: String) -> String:
+	if pron != "她" or not text_s.contains("他"):
+		return text_s
+	var t: String = text_s.replace("其他", "\uE001").replace("他们", "\uE002")
+	t = t.replace("他", "她")
+	return t.replace("\uE001", "其他").replace("\uE002", "他们")
+
+
 static func base_bio_for_key(key: String) -> Dictionary:
 	var b: Dictionary = bible_for_key(key)
 	if b.is_empty():
 		return {}
+	var s_tps: Array = _sorted_tps((b.get("turning_points", []) as Array))
+	# 校准当前年龄：书稿按转折点年龄展开后续人生章节时，当前年龄须不早于任何已发生转折
+	var canon_age: int = int(b.get("age", 32))
+	for tp_it in s_tps:
+		canon_age = maxi(canon_age, int((tp_it as Dictionary).get("age", canon_age)))
+	canon_age = clampi(canon_age, 16, 95)
 	return {
+		"age": canon_age,
+		"pronoun": str(b.get("pronoun", "他")),
 		"origin": str(b.get("origin", "")),
 		"upbringing": str(b.get("upbringing", "")),
 		"belief": str(b.get("belief", "")),
@@ -78,7 +113,7 @@ static func base_bio_for_key(key: String) -> Dictionary:
 		"habits_text": str(b.get("habits_text", "")),
 		"speech_style": str(b.get("speech_style", "")),
 		"tone_tag": str(b.get("tone_tag", "")),
-		"turning_points": (b.get("turning_points", []) as Array).duplicate(true),
+		"turning_points": s_tps,
 		"imprints": (b.get("imprints", []) as Array).duplicate(),
 		"base_traits": (b.get("base_traits", {}) as Dictionary).duplicate(true),
 		"base_behavior": (b.get("base_behavior", {}) as Dictionary).duplicate(true),

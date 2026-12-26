@@ -57,6 +57,7 @@ func _ready() -> void:
 	_dialog.connect("meeting_leave_requested", Callable(self, "_on_meeting_leave"))
 	_dialog.connect("meeting_card_chosen", Callable(self, "_on_meeting_card_done"))
 	_dialog.connect("talk_action_chosen", Callable(self, "_on_talk_done"))
+	_dialog.connect("dialogs_closed", Callable(self, "_on_dialogs_closed"))
 
 	Society.connect("state_changed", Callable(self, "_on_state_changed"))
 	Society.connect("meeting_changed", Callable(self, "_on_society_meeting_changed"))
@@ -245,12 +246,12 @@ func close_all() -> void:
 	_sync_modal()
 
 
-func open_citizen(index: int) -> void:
+func open_citizen(index: int, direct_bio: bool = false) -> void:
 	var npc_node: Node = _npc_node()
 	if npc_node == null:
 		return
 	_notebook.visible = false
-	_dialog.open_external(index, Callable(npc_node, "get_citizen_talk_menu"), Callable(npc_node, "citizen_talk_action"))
+	_dialog.open_external(index, Callable(npc_node, "get_citizen_talk_menu"), Callable(npc_node, "citizen_talk_action"), direct_bio)
 	_sync_modal()
 
 
@@ -266,17 +267,15 @@ func _npc_node() -> Node:
 
 
 func open_named_bio(actor_id: String) -> void:
-	open_talk(actor_id)
-	_dialog.set("_bio_view", true)
-	_dialog.set("_bio_chapter_idx", 0)
-	_dialog.call("refresh_talk", _dialog.get("_last_menu"))
+	if actor_id == "":
+		return
+	_notebook.visible = false
+	_dialog.open_talk(actor_id, true)
+	_sync_modal()
 
 
 func open_citizen_bio(index: int) -> void:
-	open_citizen(index)
-	_dialog.set("_bio_view", true)
-	_dialog.set("_bio_chapter_idx", 0)
-	_dialog.call("refresh_talk", _dialog.get("_last_menu"))
+	open_citizen(index, true)
 
 
 func open_talk(actor_id: String) -> void:
@@ -677,8 +676,15 @@ func _confirm_reset() -> void:
 # ---------------------------------------------------------------------------
 # 事件与键盘输入
 # ---------------------------------------------------------------------------
+func _on_dialogs_closed() -> void:
+	_sync_modal()
+
+
 func _process(delta: float) -> void:
 	_place_panels()
+	# 兜底自愈：任何路径漏调同步导致模态锁残留但无可见弹窗时立即释放
+	if GameState.society_modal_open and not is_open():
+		_sync_modal()
 	_strip_accum += delta
 	if _strip_accum >= 0.25:
 		_strip_accum = 0.0
@@ -709,6 +715,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif k.keycode == KEY_ESCAPE:
 		if is_open():
 			close_all()
+			get_viewport().set_input_as_handled()
+		elif GameState.society_modal_open:
+			_sync_modal()
 			get_viewport().set_input_as_handled()
 
 

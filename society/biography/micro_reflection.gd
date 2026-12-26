@@ -15,8 +15,10 @@ static func render_template(tpl: String, mapping: Dictionary) -> String:
 
 static func _bible_brief_text(key: String) -> String:
 	var b: Dictionary = BioLibrary.bible_for_key(key)
+	var bb: Dictionary = BioLibrary.base_bio_for_key(key)
+	var pron_v: String = str(bb.get("pronoun", b.get("pronoun", "他")))
 	return "姓名：%s（代词「%s」），%d 岁，身份：%s。出身：%s。信念：「%s」。最怕：%s。日常习惯：%s。说话口吻：%s。人生理想：%s" % [
-		str(b.get("name", "")), str(b.get("pronoun", "他")), int(b.get("age", 40)), str(b.get("role_title", "街坊")),
+		str(b.get("name", "")), pron_v, int(bb.get("age", b.get("age", 40))), str(b.get("role_title", "街坊")),
 		str(b.get("origin", "")), str(b.get("belief", "")), str(b.get("fear", "")),
 		str(b.get("habits_text", "")), str(b.get("speech_style", "")), str(b.get("desire", b.get("life_goal", ""))),
 	]

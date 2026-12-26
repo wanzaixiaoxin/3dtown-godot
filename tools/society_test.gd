@@ -371,6 +371,21 @@ func _run_biography_suite() -> void:
 		amb_names[str(BioLibrary.bible_for_key("ambient:%d" % i).get("name", ""))] = true
 	_check(amb_valid and all_completed_amb_ok and amb_texts.size() == llm_amb_cnt and amb_names.size() == 48, "48 ambient bios from LLM files or explicit queue card (llm=%d unique=%d names=%d, complete>=50k)" % [llm_amb_cnt, amb_texts.size(), amb_names.size()])
 	_check(min_amb_len >= 1500 or llm_amb_cnt == 0, "Written LLM ambient chapters have real length (min nonspace chars=%d)" % min_amb_len)
+	var canon_tps_ok: bool = true
+	var pron_ok_cnt: int = 0
+	for i2 in range(48):
+		var cbio: Dictionary = BioLibrary.base_bio_for_key("ambient:%d" % i2)
+		var ctps: Array = cbio.get("turning_points", []) as Array
+		var prev_a: int = 0
+		var cage: int = int(cbio.get("age", 0))
+		if str(cbio.get("pronoun", "")) in ["他", "她"]:
+			pron_ok_cnt += 1
+		for tp2 in ctps:
+			var ta: int = int((tp2 as Dictionary)["age"])
+			if ta > cage or ta < prev_a:
+				canon_tps_ok = false
+			prev_a = ta
+	_check(canon_tps_ok and pron_ok_cnt == 48, "All 48 ambient turning points chronological and <= canonical age with valid pronoun")
 
 	var bio_ext: Dictionary = {
 		"origin": "码头城", "upbringing": "跑船长大", "belief": "朋友多了路好走", "fear": "孤独", "habits_text": "爱串门", "speech_style": "热络", "tone_tag": "t",

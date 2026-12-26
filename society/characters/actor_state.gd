@@ -174,6 +174,16 @@ static func _note_pool(kind: String, positive: bool) -> Array[String]:
 	]
 
 
+static func _micro_pron_text(text_s: String, a: Dictionary) -> String:
+	var bio_d: Dictionary = a.get("bio", {}) as Dictionary
+	var pron: String = str(a.get("pronoun", bio_d.get("pronoun", "他")))
+	if pron != "她" or not text_s.contains("他"):
+		return text_s
+	var t: String = text_s.replace("其他", "\uE001").replace("他们", "\uE002")
+	t = t.replace("他", "她")
+	return t.replace("\uE001", "其他").replace("\uE002", "他们")
+
+
 static func record_micro_experience(a: Dictionary, kind: String, intensity: float, day: int) -> void:
 	ensure_drift_fields(a)
 	var it: float = clampf(intensity, 0.1, 3.0)
@@ -222,7 +232,7 @@ static func record_micro_experience(a: Dictionary, kind: String, intensity: floa
 	if int(a.get("last_note_day", -1)) != day and (it >= 1.0 or absf(open_cur + open_step) >= 0.03):
 		var pool: Array[String] = _note_pool(kind, open_step >= 0.0)
 		var idx: int = posmod(day * 7 + str(a.get("id", "x")).hash(), pool.size())
-		notes.append({"day": day, "text": pool[idx]})
+		notes.append({"day": day, "text": _micro_pron_text(pool[idx], a)})
 		while notes.size() > 5:
 			notes.pop_front()
 		a["last_note_day"] = day
