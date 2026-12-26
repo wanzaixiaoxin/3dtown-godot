@@ -421,11 +421,126 @@ func _run_suite() -> void:
 			GameState.close_dialog()
 		for bi in range(3):
 			await get_tree().process_frame
+		var pos_before_enter: Vector3 = _player.global_position
 		var b_best: Dictionary = _interact.call("find_best_interaction") as Dictionary
 		_check(str(b_best.get("kind", "")) == "basketball", "Interaction near court offers basketball entry")
 		_check(bool(_interact.call("try_interact")) and GameState.shooting_active and bool(_player.get("input_locked")), "Pressing E enters shooting mode and locks walking")
+		var pos_after_enter: Vector3 = _player.global_position
+		_check(Vector2(pos_after_enter.x - pos_before_enter.x, pos_after_enter.z - pos_before_enter.z).length() < 0.05, "Entering basketball keeps current position without resetting to preset spot")
+
+		# 自由练习：开启 court_free_mode 后可用 WASD 在场上任意位置移动并从脚下投篮（按位置实时判 2/3 分）
+		court.call("set_mode", "practice")
+		# 按 E 在场上绝不重置位置
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		var e_ev := InputEventKey.new()
+		e_ev.keycode = KEY_E
+		e_ev.physical_keycode = KEY_E
+		e_ev.pressed = true
+		court.call("_input", e_ev)
+		_check(Vector2(_player.global_position.x - pos_after_enter.x, _player.global_position.z - pos_after_enter.z).length() < 0.05, "Pressing E inside practice never teleports player to fixed spot")
+
+		# 瞄准点真实跟随鼠标：移动鼠标后世界瞄准点明显离开篮心；瞄准偏离篮心时完美节奏也不自动进球
+		var aim_before: Vector3 = court.call("get_aim_world_point") as Vector3
+		court.call("apply_mouse_aim", 260.0, -50.0)
+		var aim_after: Vector3 = court.call("get_aim_world_point") as Vector3
+		_check(aim_before.distance_to(aim_after) > 0.5, "Mouse movement visibly moves basketball aim point (delta=%.2fm)" % aim_before.distance_to(aim_after))
+		# 大横向偏瞄下完美出手应朝瞄准方向飞而不进（不自动拐回篮筐）
+		court.set("_aim_offset", Vector2(1.6, 0.0))
+		_player.teleport_to(Vector3(-30.0, 0.89, 77.725), Vector3(-30.0, 3.1, 73.5))
+		court.set("charging", false)
+		var m_b4_aim: int = int(court.get("makes"))
+		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
+		var aim_step_i: int = 0
+		while aim_step_i < 900 and int(court.get("makes")) == m_b4_aim:
+			court.call("_step_sim", 1.0 / 60.0)
+			aim_step_i += 1
+		_check(int(court.get("makes")) == m_b4_aim, "Aiming 1.6m off hoop misses even on perfect release (no auto-bend)")
+		for cool_aim in range(120):
+			court.call("_step_sim", 1.0 / 60.0)
+		# 右键回正瞄准点
+		var rmb := InputEventMouseButton.new()
+		rmb.button_index = MOUSE_BUTTON_RIGHT
+		rmb.pressed = true
+		court.call("_input", rmb)
+		_check((court.get("_aim_offset") as Vector2).length() < 0.001, "Right mouse click resets aim point back to rim center")
+		_check(bool(_player.get("court_free_mode")), "Free practice enables free court walking (court_free_mode=true)")
+		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.2, 73.5))
+		await get_tree().process_frame
+		var before_walk: Vector3 = _player.global_position
+		var w_ev := InputEventKey.new()
+		w_ev.keycode = KEY_W
+		w_ev.physical_keycode = KEY_W
+		w_ev.pressed = true
+		Input.parse_input_event(w_ev)
+		for w_i in range(35):
+			await get_tree().physics_frame
+		var w_up := InputEventKey.new()
+		w_up.keycode = KEY_W
+		w_up.physical_keycode = KEY_W
+		w_up.pressed = false
+		Input.parse_input_event(w_up)
+		await get_tree().physics_frame
+		var walked_d: float = Vector2(_player.global_position.x - before_walk.x, _player.global_position.z - before_walk.z).length()
+		_check(walked_d > 0.4, "Player walks freely with WASD on court in practice (walked=%.2fm)" % walked_d)
+
+		# 非预设点 A：三分线内（距篮约 6.49m）应判 2 分且完美出手命中
+		_player.teleport_to(Vector3(-32.7, 0.89, 79.4), Vector3(-30.0, 3.2, 73.5))
+		court.set("charging", false)
+		var pts_in: int = int(court.call("current_ball_points"))
+		var score_before_in: int = int(court.get("score"))
+		var makes_before_in: int = int(court.get("makes"))
+		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
+		var fs_in: int = 0
+		while fs_in < 900 and int(court.get("makes")) == makes_before_in:
+			court.call("_step_sim", 1.0 / 60.0)
+			fs_in += 1
+		_check(pts_in == 2 and int(court.get("score")) == score_before_in + 2, "Custom non-preset inside-arc position scores a 2-pointer (pts=%d delta=%d)" % [pts_in, int(court.get("score")) - score_before_in])
+		for cool_in in range(120):
+			court.call("_step_sim", 1.0 / 60.0)
+
+		# 非预设点 B：远离三分线约 8.59m 应判 3 分且完美出手命中
+		_player.teleport_to(Vector3(-26.2, 0.89, 81.2), Vector3(-30.0, 3.2, 73.5))
+		court.set("charging", false)
+		var pts_out: int = int(court.call("current_ball_points"))
+		var score_before_out: int = int(court.get("score"))
+		var makes_before_out: int = int(court.get("makes"))
+		court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
+		var fs_out: int = 0
+		while fs_out < 900 and int(court.get("makes")) == makes_before_out:
+			court.call("_step_sim", 1.0 / 60.0)
+			fs_out += 1
+		_check(pts_out == 3 and int(court.get("score")) == score_before_out + 3, "Custom non-preset deep position scores a 3-pointer (pts=%d delta=%d)" % [pts_out, int(court.get("score")) - score_before_out])
+		for cool_out in range(120):
+			court.call("_step_sim", 1.0 / 60.0)
+
+		# 距离影响甜区：近点甜区更宽、甜区位置更低；超远（约 19.5m）即使完美甜区也会明显打铁
+		_player.teleport_to(Vector3(-30.0, 0.89, 77.725), Vector3(-30.0, 3.1, 73.5))
+		var ideal_near: float = float(court.call("current_ideal_power"))
+		var sweet_near: float = float(court.call("current_sweet_half"))
+		_player.teleport_to(Vector3(-45.0, 0.89, 86.0), Vector3(-30.0, 3.1, 73.5))
+		var ideal_far: float = float(court.call("current_ideal_power"))
+		var sweet_far: float = float(court.call("current_sweet_half"))
+		_check(ideal_far > ideal_near + 0.25 and sweet_far < sweet_near, "Range shifts sweet spot higher and narrows it (ideal %.2f->%.2f)" % [ideal_near, ideal_far])
+		court.set("_aim_offset", Vector2.ZERO)
+		court.set("charging", false)
+		var m_b4_far: int = int(court.get("makes"))
+		var far_perfect_taken: int = 8
+		for fp_i in range(far_perfect_taken):
+			# 每次等球回到手再出手，模拟超远甜区连投
+			var wait_g: int = 0
+			while str(court.get("_ball_state")) != "held" and wait_g < 600:
+				court.call("_step_sim", 1.0 / 60.0)
+				wait_g += 1
+			court.call("_shoot_with_charge_value", float(court.call("current_ideal_power")))
+			var f_step: int = 0
+			while f_step < 900 and str(court.get("_ball_state")) == "flying":
+				court.call("_step_sim", 1.0 / 60.0)
+				f_step += 1
+		var far_makes: int = int(court.get("makes")) - m_b4_far
+		_check(far_makes < far_perfect_taken, "Ultra-deep sweet-spot release is not an automatic make (%d/%d made)" % [far_makes, far_perfect_taken])
 
 		court.call("set_mode", "contest")
+		_check(not bool(_player.get("court_free_mode")), "Contest mode locks to official rack progression")
 		var sim_steps: int = 0
 		while sim_steps < 20000 and not bool(court.get("finished")):
 			if str(court.get("_ball_state")) == "held" and not bool(court.get("charging")):
@@ -435,7 +550,7 @@ func _run_suite() -> void:
 		_check(bool(court.get("finished")) and int(court.get("score")) == 30 and int(court.get("makes")) == 25, "Full 25-ball 3PT contest gives authentic max 30 points (score=%d shots=%d)" % [int(court.get("score")), int(court.get("shots_taken"))])
 		_check(str((court.get("result_data") as Dictionary).get("grade", "")) == "S", "30-point perfect contest earns S rating")
 		court.call("exit_minigame")
-		_check(not GameState.shooting_active and not bool(_player.get("input_locked")) and not bool(court.get("active_minigame")), "Exiting shooting unlocks player movement cleanly")
+		_check(not GameState.shooting_active and not bool(_player.get("input_locked")) and not bool(_player.get("court_free_mode")) and not bool(court.get("active_minigame")), "Exiting shooting unlocks player movement cleanly")
 		_player.teleport_to(Config.PLAYER_SPAWN, Config.PLAYER_LOOK)
 		await get_tree().process_frame
 

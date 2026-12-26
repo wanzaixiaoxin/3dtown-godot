@@ -18,6 +18,7 @@ var _pitch: float = 0.0
 var _enabled: bool = false
 var _sitting: bool = false
 var input_locked: bool = false
+var court_free_mode: bool = false
 
 
 func _ready() -> void:
@@ -76,6 +77,8 @@ func sit_at(world_pos: Vector3, yaw: float) -> void:
 
 func set_minigame_lock(locked: bool) -> void:
 	input_locked = locked
+	if not locked:
+		court_free_mode = false
 	velocity = Vector3.ZERO
 
 
@@ -145,7 +148,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not _enabled or GameState.inspector_open or GameState.society_modal_open:
 		return
-	if input_locked:
+	if input_locked and not court_free_mode:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if not is_on_floor():
@@ -180,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	var move: Vector3 = (forward * -input.z + right * input.x).normalized() * speed
 	velocity.x = move.x
 	velocity.z = move.z
-	if Input.is_key_pressed(KEY_SPACE) and is_on_floor():
+	if Input.is_key_pressed(KEY_SPACE) and is_on_floor() and not court_free_mode:
 		velocity.y = JUMP_SPEED
 	move_and_slide()
 	if position.y < -20.0:
