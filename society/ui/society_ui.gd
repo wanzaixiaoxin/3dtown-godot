@@ -278,6 +278,25 @@ func open_citizen_bio(index: int) -> void:
 	open_citizen(index, true)
 
 
+func open_chat_directory() -> void:
+	_notebook.visible = false
+	if _dialog != null:
+		_dialog.set("_chat_sidebar_open", true)
+	var target_key: String = ""
+	if Society.chat_archive != null:
+		target_key = str(Society.chat_archive.latest_key())
+	if target_key.begins_with("act:"):
+		open_talk(target_key.substr(4))
+	elif target_key.begins_with("cit:"):
+		open_citizen(int(target_key.substr(4)))
+	else:
+		var keys: Array = (Society.actors as Dictionary).keys()
+		if not keys.is_empty():
+			open_talk(str(keys[0]))
+		else:
+			open_citizen(0)
+
+
 func open_talk(actor_id: String) -> void:
 	if actor_id == "":
 		return
@@ -702,6 +721,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var k := event as InputEventKey
 	if not k.pressed or k.echo:
+		return
+	var chat_open: bool = _dialog != null and _dialog.talk_panel != null and _dialog.talk_panel.visible
+	if chat_open:
+		# 聊天窗口开着：吞掉 J/T 手账快捷键，防止打拼音 j/t 或按键误触把聊天关掉；Esc 在输入框聚焦时也只退输入
+		if k.keycode in [KEY_J, KEY_T]:
+			get_viewport().set_input_as_handled()
+			return
+		if k.keycode == KEY_ESCAPE:
+			var fo: Control = get_viewport().gui_get_focus_owner()
+			if fo is LineEdit:
+				(fo as LineEdit).release_focus()
+				get_viewport().set_input_as_handled()
+				return
+			close_all()
+			get_viewport().set_input_as_handled()
 		return
 	if k.keycode == KEY_J:
 		if bool(Society.meeting["active"]) and not _notebook.visible:

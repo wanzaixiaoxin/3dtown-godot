@@ -119,6 +119,13 @@ func tick_rig(dt: float, player_pos: Vector3, player_near: bool, in_meeting: boo
 
 	var to_player := Vector3(player_pos.x - global_position.x, 0.0, player_pos.z - global_position.z)
 	var pd: float = Vector2(to_player.x, to_player.z).length()
+	if sim_paused_flag or GameState.society_modal_open:
+		# 玩家正处于聊天模态中：停止散步/归家移动，原地站着并面向玩家
+		has_wander = false
+		if pd > 0.05:
+			rotation.y = lerp_angle(rotation.y, atan2(to_player.x, to_player.z), minf(1.0, dt * 6.0))
+		_play("idle")
+		return
 	if player_near and pd < 5.0:
 		has_wander = false
 		var wy: float = atan2(to_player.x, to_player.z)

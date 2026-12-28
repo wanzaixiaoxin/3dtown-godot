@@ -12,8 +12,14 @@ signal meeting_leave_requested()
 signal dialogs_closed()
 
 const FONT_SIZE_BASE: int = 25
-const TALK_W: float = 1700.0
-const TALK_H: float = 1080.0
+const TALK_W: float = 1840.0
+const TALK_H: float = 1160.0
+const ANIME_ACCENT: Color = Color(0.56, 0.81, 0.98, 1.0)
+const WX_BG: Color = Color(0.925, 0.957, 0.985, 1.0)
+const WX_BAR_BG: Color = Color(0.975, 0.988, 1.0, 1.0)
+const WX_TEXT: Color = Color(0.11, 0.19, 0.28, 1.0)
+const WX_SUB: Color = Color(0.47, 0.56, 0.65, 1.0)
+const WX_LINK: Color = Color(0.20, 0.45, 0.70, 1.0)
 
 var talk_panel: Panel = null
 var meeting_panel: PanelContainer = null
@@ -36,6 +42,40 @@ var external_action_cb: Callable
 
 var _font: Font = null
 var _reader_font: Font = null
+var _chat_font: Font = null
+
+# 微信式会话界面状态与按角色保存的本次会话记录（仅存内存，不进存档）
+var _chat_sessions: Dictionary = {}
+var _chat_key: String = ""
+var _chat_list_v: VBoxContainer = null
+var _chat_scroll: ScrollContainer = null
+var _chat_opts_flow: HFlowContainer = null
+var _chips_wrap: Control = null
+var _chat_status_lbl: Label = null
+var _chat_input: LineEdit = null
+var _drawer_panel: PanelContainer = null
+var _drawer_open: bool = false
+var _plus_panel_open: bool = true
+var _free_chat_turn: int = 0
+var _llm_chat_enabled: bool = true
+var _held_npc_obj: Object = null
+var _chat_thinking_nodes: Array = []
+# 全部人物会话列表（左栏）与持久化状态缓存
+var _chat_sidebar_open: bool = true
+var _chat_sidebar_p: PanelContainer = null
+var _chat_side_list_v: VBoxContainer = null
+var _chat_search_edit: LineEdit = null
+var _chat_filter_mode: String = "all"
+var _sidebar_dirty: bool = false
+var _sidebar_timer: float = 0.0
+var _chat_info_cache: Dictionary = {}
+var _side_f_all: Button = null
+var _side_f_chat: Button = null
+# 聊天复制与右键菜单状态
+var _copy_menu: PopupMenu = null
+var _copy_menu_bubble_text: String = ""
+var _bub_press_pos: Vector2 = Vector2.ZERO
+var _bub_press_target: Panel = null
 var _measure_font: Font = null
 var _cur_chapter_spec: Dictionary = {}
 var _spec_store: Dictionary = {}
@@ -110,11 +150,30 @@ func _ready() -> void:
 	# 书页正文与分页测量共用同一份非 MSDF 宋体：非 MSDF 汉字轮廓位图生成比 MSDF 距离场快约百倍，
 	# 避免每翻到新字时在主线程同步生成数百个 MSDF 字形造成卡顿；共用同一字体对象保证测量与渲染字宽零偏差。
 	_init_book_fonts()
+	_init_chat_font()
 	_load_reader_prefs()
 	_warm_book_font.call_deferred()
 
 
 # 启动后空闲时提前完成 FreeType 字库初始化与常用字号测量缓存，避免玩家第一次点开传记时承担首次加载开销
+func _init_chat_font() -> void:
+	var ff := FontFile.new()
+	for path_s in ["C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/msyh.ttf"]:
+		if FileAccess.file_exists(path_s) and ff.load_dynamic_font(path_s) == OK:
+			ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			_chat_font = ff
+			return
+	var cf := SystemFont.new()
+	cf.font_names = PackedStringArray(["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimSun"])
+	cf.multichannel_signed_distance_field = false
+	cf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	_chat_font = cf
+
+
+func _cf() -> Font:
+	return _chat_font if _chat_font != null else _font
+
+
 func _warm_book_font() -> void:
 	if _reader_font == null:
 		return
@@ -166,6 +225,26 @@ func close_dialogs() -> void:
 	_bio_view = false
 	_bio_chapter_idx = 0
 	_promise_mode = false
+	if get_viewport() != null:
+		get_viewport().gui_release_focus()
+	_release_talk_hold()
+	_chat_thinking_nodes.clear()
+	if Society != null and Society.has_method("save_to_disk"):
+		Society.save_to_disk()
+	_chat_list_v = null
+	_chat_scroll = null
+	_chat_opts_flow = null
+	_chips_wrap = null
+	_chat_status_lbl = null
+	_chat_input = null
+	_drawer_panel = null
+	_chat_sidebar_p = null
+	_chat_side_list_v = null
+	_chat_search_edit = null
+	_side_f_all = null
+	_side_f_chat = null
+	if _copy_menu != null and is_instance_valid(_copy_menu):
+		_copy_menu.hide()
 	_bio_page = 0
 	_page_cache_key = ""
 	_pages_cache = []
@@ -284,12 +363,18 @@ func open_talk(actor_id: String, direct_bio: bool = false) -> void:
 	external_mode = false
 	_talk_feedback = ""
 	_talk_trace = []
+	_chat_key = "act:" + actor_id
+	_release_talk_hold()
+	_drawer_open = false
+	_promise_mode = false
 	if talk_panel == null:
 		_build_talk_shell()
 	talk_panel.visible = true
 	if meeting_panel != null:
 		meeting_panel.visible = false
-	refresh_talk(Society.talk_menu(actor_id))
+	var m_open: Dictionary = Society.talk_menu(actor_id)
+	_ensure_session_for_open(_chat_key, m_open)
+	refresh_talk(m_open)
 
 
 # 街头普通市民外部回调模式：不依赖 Society 的 AP/承诺系统，由 npc.gd 提供菜单与动作回调
@@ -304,12 +389,18 @@ func open_external(index: int, menu_cb: Callable, action_cb: Callable, direct_bi
 	_bio_page = 0
 	_talk_feedback = ""
 	_talk_trace = []
+	_chat_key = "cit:" + str(index)
+	_drawer_open = false
+	_promise_mode = false
 	if talk_panel == null:
 		_build_talk_shell()
 	talk_panel.visible = true
 	if meeting_panel != null:
 		meeting_panel.visible = false
-	refresh_talk(external_menu_cb.call(external_index) as Dictionary)
+	var m_ext: Dictionary = external_menu_cb.call(external_index) as Dictionary
+	_ensure_session_for_open(_chat_key, m_ext)
+	_acquire_talk_hold_for_citizen(index)
+	refresh_talk(m_ext)
 
 
 func _build_talk_shell() -> void:
@@ -366,165 +457,1359 @@ func refresh_talk(menu: Dictionary) -> void:
 	if _bio_view:
 		_build_reader_layout(prof)
 		return
-	var mc := MarginContainer.new()
-	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mc.add_theme_constant_override("margin_left", 28)
-	mc.add_theme_constant_override("margin_right", 28)
-	mc.add_theme_constant_override("margin_top", 24)
-	mc.add_theme_constant_override("margin_bottom", 24)
-	talk_panel.add_child(mc)
-	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 14)
-	mc.add_child(root_v)
+	_build_wechat_talk_layout(menu)
 
-	# 标题栏
-	var hb_top := HBoxContainer.new()
-	root_v.add_child(hb_top)
-	hb_top.add_child(_mk_lbl("%s  ·  %s" % [str(prof["name"]), str(prof["role_title"])], 20, Color(0.98, 0.85, 0.56), false))
-	var spacer_top := Control.new()
-	spacer_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb_top.add_child(spacer_top)
-	var bio_btn := Button.new()
-	bio_btn.text = "返回对话" if _bio_view else "长篇人物传记"
-	bio_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-	bio_btn.custom_minimum_size = Vector2(290, 58)
-	bio_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	bio_btn.add_theme_font_override("font", _font)
-	bio_btn.add_theme_font_size_override("font_size", _ui_fs(15))
-	bio_btn.add_theme_color_override("font_color", Color(0.96, 0.97, 0.98))
-	bio_btn.add_theme_stylebox_override("normal", _style_box(Color(0.20, 0.26, 0.35, 1.0), Color(0.50, 0.62, 0.76, 0.85), 8, 12))
-	bio_btn.pressed.connect(func() -> void: _bio_view = not _bio_view; refresh_talk(_last_menu))
-	hb_top.add_child(bio_btn)
-	var close_b := Button.new()
-	close_b.text = "关闭 (Esc)"
-	close_b.autowrap_mode = TextServer.AUTOWRAP_OFF
-	close_b.custom_minimum_size = Vector2(230, 58)
-	close_b.add_theme_font_override("font", _font)
-	close_b.add_theme_font_size_override("font_size", _ui_fs(15))
-	close_b.add_theme_color_override("font_color", Color(0.98, 0.98, 0.98))
-	close_b.add_theme_stylebox_override("normal", _style_box(Color(0.26, 0.22, 0.22, 1.0), Color(0.65, 0.52, 0.42, 0.8), 8, 12))
-	close_b.pressed.connect(close_dialogs)
-	hb_top.add_child(close_b)
 
-	var body_h := HBoxContainer.new()
-	body_h.add_theme_constant_override("separation", 16)
-	body_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_v.add_child(body_h)
-	# 左栏：近况与心理档案
-	var left_p := Panel.new()
-	left_p.custom_minimum_size = Vector2(540, 0)
-	left_p.add_theme_stylebox_override("panel", _style_box(Color(0.11, 0.14, 0.19, 0.95), Color(0.45, 0.52, 0.62, 0.6), 10, 0))
-	left_p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_h.add_child(left_p)
-	var lmc := MarginContainer.new()
-	lmc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lmc.add_theme_constant_override("margin_left", 18)
-	lmc.add_theme_constant_override("margin_right", 18)
-	lmc.add_theme_constant_override("margin_top", 16)
-	lmc.add_theme_constant_override("margin_bottom", 16)
-	left_p.add_child(lmc)
-	var lscroll := ScrollContainer.new()
-	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	lscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lmc.add_child(lscroll)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 10)
-	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lscroll.add_child(lv)
-	lv.add_child(_mk_lbl("当前状态：%s   ｜   %d 岁" % [str(prof["mood"]), int(prof["age"])], 14, Color(1.0, 0.86, 0.6)))
-	lv.add_child(_mk_lbl("① 最操心的事：%s" % str(prof["care"]), 14))
-	lv.add_child(_mk_lbl("② 对你的印象：%s" % str(prof["impression"]), 14, Color(0.80, 0.92, 0.82)))
-	lv.add_child(_mk_lbl("③ 人际近况：%s" % str(prof["social"]), 13, Color(0.75, 0.82, 0.9)))
-	lv.add_child(_mk_lbl("性格底色：%s\n底线：%s" % [str(prof["trait_hint"]), str(prof["bottom_line"])], 13, Color(0.76, 0.78, 0.82)))
-	lv.add_child(_bar_row("压力", float(prof["stress"]) / 100.0, "%d" % int(prof["stress"]), Color(0.85, 0.38, 0.32)))
-	lv.add_child(_bar_row("信任", float(prof["trust"]) / 100.0, "%d" % int(prof["trust"]), Color(0.36, 0.8, 0.5)))
-	lv.add_child(_bar_row("对你的好感", (float(prof["affinity"]) + 100.0) / 200.0, "%d" % int(prof["affinity"]), Color(0.4, 0.62, 0.88)))
-	if not external_mode:
-		lv.add_child(_mk_lbl("立场倾向（议题）：%d" % int(prof["stance"]), 13))
-	lv.add_child(_mk_lbl("公开顾虑：%s" % str(prof["concern"]), 13, Color(0.9, 0.82, 0.65)))
-	# 隐情区
-	var sec_box_v := VBoxContainer.new()
-	sec_box_v.add_theme_constant_override("separation", 4)
-	lv.add_child(_mk_lbl("【隐情底牌】", 13, Color(0.95, 0.72, 0.55), false))
-	if (prof["secrets"] as Array).is_empty():
-		sec_box_v.add_child(_mk_lbl(str(prof["secret_hint"]), 13, Color(0.65, 0.7, 0.76)))
+# ===========================================================================
+# 微信式人物会话界面：头像+白/绿气泡+小尾巴、居中系统条、滚动历史、底部话题标签与输入栏、右侧档案抽屉
+# ===========================================================================
+
+func _wx_box(bg: Color, radius: int = 8, pad: int = 12, border_col: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border_col
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	return sb
+
+
+func _wx_bar_box(bg: Color, line_col: Color, border_side: String) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = line_col
+	sb.border_width_left = 1 if border_side == "left" else 0
+	sb.border_width_right = 1 if border_side == "right" else 0
+	sb.border_width_top = 1 if border_side == "top" else 0
+	sb.border_width_bottom = 1 if border_side == "bottom" else 0
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+
+func _wx_lbl(text_s: String, fs: int, col: Color, wrap: bool = false) -> Label:
+	var l := Label.new()
+	l.text = text_s
+	l.add_theme_font_override("font", _cf())
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("line_spacing", 8)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	if not wrap:
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _wx_btn(text_s: String, cb: Callable, min_w: float = 110.0, min_h: float = 48.0, style_kind: String = "plain", fs: int = 20) -> Button:
+	var b := Button.new()
+	b.text = text_s
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.custom_minimum_size = Vector2(min_w, min_h)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", _cf())
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", WX_TEXT)
+	b.add_theme_color_override("font_hover_color", WX_TEXT)
+	b.add_theme_color_override("font_pressed_color", WX_TEXT)
+	b.add_theme_color_override("font_disabled_color", Color(0.66, 0.66, 0.66, 1.0))
+	var bg_n: Color = Color(0.89, 0.94, 0.98, 1.0)
+	var bg_h: Color = Color(0.83, 0.91, 0.98, 1.0)
+	if style_kind == "white_chip":
+		bg_n = Color(1, 1, 1, 1)
+		bg_h = Color(0.91, 0.97, 1.0, 1)
+		b.add_theme_color_override("font_color", WX_LINK)
+		b.add_theme_color_override("font_hover_color", Color(0.14, 0.40, 0.68, 1.0))
+	elif style_kind == "send":
+		bg_n = ANIME_ACCENT
+		bg_h = ANIME_ACCENT.darkened(0.06)
+		b.add_theme_color_override("font_color", WX_TEXT)
+		b.add_theme_color_override("font_hover_color", WX_TEXT)
+		b.add_theme_color_override("font_pressed_color", WX_TEXT)
+	elif style_kind == "accent_tint":
+		bg_n = Color(0.86, 0.94, 1.0, 1.0)
+		bg_h = Color(0.79, 0.90, 1.0, 1.0)
+		b.add_theme_color_override("font_color", Color(0.14, 0.42, 0.70, 1.0))
+		b.add_theme_color_override("font_hover_color", Color(0.10, 0.36, 0.64, 1.0))
+	if style_kind == "plain":
+		b.add_theme_color_override("font_color", WX_TEXT)
+		b.add_theme_color_override("font_hover_color", Color(0.12, 0.36, 0.60, 1.0))
+	b.add_theme_stylebox_override("normal", _wx_box(bg_n, 7, 12, Color(0.55, 0.78, 0.95, 0.35) if style_kind == "white_chip" else Color(0, 0, 0, 0), 1))
+	b.add_theme_stylebox_override("hover", _wx_box(bg_h, 7, 12))
+	b.add_theme_stylebox_override("pressed", _wx_box(bg_h.darkened(0.04), 7, 12))
+	b.add_theme_stylebox_override("disabled", _wx_box(Color(0.91, 0.91, 0.91, 1.0), 7, 12))
+	b.add_theme_stylebox_override("focus", _wx_box(Color(0, 0, 0, 0), 7, 0))
+	b.pressed.connect(cb)
+	return b
+
+
+func _archive_obj() -> RefCounted:
+	return Society.chat_archive if Society != null else null
+
+
+func _archive_info_for_key(key_s: String) -> Dictionary:
+	if _chat_info_cache.has(key_s) and _chat_info_cache[key_s] is Dictionary:
+		return _chat_info_cache[key_s] as Dictionary
+	if key_s.begins_with("cit:"):
+		return {"kind": "cit", "ref_id": int(key_s.substr(4)), "name": "", "role_title": ""}
+	return {"kind": "act", "ref_id": key_s.trim_prefix("act:"), "name": "", "role_title": ""}
+
+
+func _session_for_key(key_s: String) -> Array:
+	var arch: RefCounted = _archive_obj()
+	if arch != null:
+		var arr: Array = arch.messages_for(key_s, _archive_info_for_key(key_s))
+		_chat_sessions[key_s] = arr
+		return arr
+	if not _chat_sessions.has(key_s):
+		_chat_sessions[key_s] = []
+	return _chat_sessions[key_s] as Array
+
+
+func _store_archive_item(key_s: String, item: Dictionary) -> int:
+	var arch: RefCounted = _archive_obj()
+	if arch != null:
+		var ts_now: float = float(Time.get_unix_time_from_system())
+		var hm: String = Time.get_time_string_from_system().substr(0, 5)
+		var dropped: int = int(arch.append_msg(key_s, _archive_info_for_key(key_s), item, Society.day, hm, ts_now))
+		_session_for_key(key_s)
+		_sidebar_dirty = true
+		return dropped
+	var fallback_arr: Array = _session_for_key(key_s)
+	var m2: Dictionary = item.duplicate()
+	m2["day"] = Society.day
+	m2["time"] = Time.get_time_string_from_system().substr(0, 5)
+	m2["ts"] = float(Time.get_unix_time_from_system())
+	fallback_arr.append(m2)
+	return 0
+
+
+func _ensure_session_for_open(key_s: String, menu: Dictionary) -> void:
+	_chat_key = key_s
+	var prof: Dictionary = menu.get("profile", {}) as Dictionary
+	_chat_info_cache[key_s] = {
+		"kind": "cit" if external_mode else "act",
+		"ref_id": external_index if external_mode else _talk_actor_id,
+		"name": str(prof.get("name", "人物")),
+		"role_title": str(prof.get("role_title", "")),
+	}
+	var existed: bool = _session_for_key(key_s).size() > 0
+	if not existed:
+		_store_archive_item(key_s, {"kind": "sys", "text": "第 %d 天  ·  你们现在可以开始聊天了" % Society.day})
 	else:
-		for st in (prof["secrets"] as Array):
-			sec_box_v.add_child(_mk_lbl("已掌握：%s" % str(st), 13, Color(1.0, 0.78, 0.55)))
-	lv.add_child(sec_box_v)
+		_store_archive_item(key_s, {"kind": "sys", "text": "—— 第 %d 天 · 继续之前的聊天 ——" % Society.day})
+	var g_pron: String = str(prof.get("pronoun", "他"))
+	_store_archive_item(key_s, {"kind": "npc", "text": BioLibrary.pronoun_text(str(menu.get("greeting", "……")), g_pron)})
 
-	# 右栏：对话气泡 + 反馈 + 动作按钮滚动
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 8)
-	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body_h.add_child(rv)
 
-	var bubble_p := Panel.new()
-	bubble_p.add_theme_stylebox_override("panel", _style_box(Color(0.14, 0.23, 0.25, 0.98), Color(0.45, 0.78, 0.68, 0.65), 10, 0))
-	bubble_p.custom_minimum_size = Vector2(0, 200)
-	bubble_p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var bmc := MarginContainer.new()
-	bmc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bmc.add_theme_constant_override("margin_left", 20)
-	bmc.add_theme_constant_override("margin_right", 20)
-	bmc.add_theme_constant_override("margin_top", 14)
-	bmc.add_theme_constant_override("margin_bottom", 14)
-	bubble_p.add_child(bmc)
-	var bsc := ScrollContainer.new()
-	bsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bmc.add_child(bsc)
-	var speech_s: String = str(menu["greeting"]) if _talk_feedback == "" else _talk_feedback
-	var sp_lbl: Label = _mk_lbl(speech_s, 16, Color(0.98, 1.0, 0.98))
-	bsc.add_child(sp_lbl)
-	rv.add_child(bubble_p)
+func _current_session() -> Array:
+	return _session_for_key(_chat_key)
 
-	if _talk_trace.size() > 0:
-		rv.add_child(_mk_lbl("影响明细：" + "；".join(_talk_trace.slice(0, 4)), 12, Color(0.62, 0.88, 0.72)))
-	var m_notes: Array = (prof.get("micro_notes", []) as Array) if prof.get("micro_notes", []) is Array else []
-	if m_notes.size() > 0:
-		var last_n: Dictionary = m_notes[m_notes.size() - 1] as Dictionary
-		rv.add_child(_mk_lbl("心境微记（%s）：「第%d天，%s」" % [str(prof.get("micro_posture", "")), int(last_n.get("day", Society.day)), BioLibrary.pronoun_text(str(last_n.get("text", "")), str(prof.get("pronoun", "他")))], 12, Color(0.80, 0.92, 0.86)))
 
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rv.add_child(_scroll_holder(scroll))
-	var opts_v := VBoxContainer.new()
-	opts_v.add_theme_constant_override("separation", 6)
-	opts_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(opts_v)
+func _win_chat_w() -> float:
+	var vw: float = get_viewport_rect().size.x
+	var win_w: float = minf(TALK_W, vw - 36.0)
+	return win_w - (316.0 if _chat_sidebar_open else 0.0) - (380.0 if _drawer_open else 0.0)
+
+
+func _process(delta: float) -> void:
+	if _sidebar_dirty and _chat_sidebar_open and talk_panel != null and talk_panel.visible and not _bio_view:
+		_sidebar_timer += delta
+		if _sidebar_timer >= 0.5:
+			_sidebar_timer = 0.0
+			_sidebar_dirty = false
+			_rebuild_sidebar_rows()
+
+
+# 纯 GDScript 按字形像素宽度断行：不依赖 TextParagraph/ICU 断词（编辑器与导出模板 100% 一致）
+# 预切行后用显式 \n 拼接交给 Label，Label 绝不再二次折行；含避头点、数字量词粘连与英文单词成组
+var _chat_cw_cache: Dictionary = {}
+
+func _chat_char_w(cp: int, fs: int) -> float:
+	var key_i: int = fs * 100000 + cp
+	if _chat_cw_cache.has(key_i):
+		return float(_chat_cw_cache[key_i])
+	var w: float = _cf().get_string_size(String.chr(cp), HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs).x
+	_chat_cw_cache[key_i] = w
+	return w
+
+
+func _is_ascii_digit_cp(cp: int) -> bool:
+	return cp >= 48 and cp <= 57
+
+
+func _is_ascii_alnum_cp2(cp: int) -> bool:
+	return (cp >= 48 and cp <= 57) or (cp >= 65 and cp <= 90) or (cp >= 97 and cp <= 122)
+
+
+func _wx_can_break_after(prev_cp: int, next_cp: int) -> bool:
+	# 避头点：右标点不可落行首
+	if _kinshu_close_simple(next_cp):
+		return false
+	# 避尾点：左括号引号不可开出行尾
+	if _kinshu_open_simple(prev_cp):
+		return false
+	# 英文单词/数字内部不断（token 化已处理，双保险）
+	if _is_ascii_alnum_cp2(prev_cp) and _is_ascii_alnum_cp2(next_cp):
+		return false
+	# 数字与量词不拆：33岁、100块、2024年 不拆开
+	if _is_ascii_digit_cp(prev_cp) and "岁年元月日块个次".contains(String.chr(next_cp)):
+		return false
+	return true
+
+
+func _kinshu_close_simple(cp: int) -> bool:
+	return "，。、；：？！）」』】》”’…％,.;:?!)]}%".contains(String.chr(cp))
+
+
+func _kinshu_open_simple(cp: int) -> bool:
+	return "（「『【《“‘([{".contains(String.chr(cp))
+
+
+func _wx_layout_text(t: String, fs: int, ls: int, max_w: float) -> Dictionary:
+	var raw_norm: String = t.replace("\r", "")
+	var eff_w: float = maxf(40.0, max_w - 4.0)
+	var lines: PackedStringArray = []
+	for para_raw in raw_norm.split("\n"):
+		var clean_t: String = str(para_raw).strip_edges()
+		if clean_t == "":
+			continue
+		_wrap_para_lines(clean_t, fs, eff_w, lines)
+	if lines.is_empty():
+		lines.append(" ")
+	return _finish_layout_pack(lines, fs, ls, max_w)
+
+
+func _wrap_para_lines(clean_t: String, fs: int, eff_w: float, out_lines: PackedStringArray) -> void:
+	var L: int = clean_t.length()
+	var pos: int = 0
+	var guard: int = 0
+	while pos < L and guard < L + 8:
+		guard += 1
+		var j: int = pos
+		var line_w: float = 0.0
+		var last_ok: int = -1
+		var last_fit_end: int = pos
+		while j < L:
+			var tok_end: int = j + 1
+			if _is_ascii_alnum_cp2(clean_t.unicode_at(j)):
+				while tok_end < L and _is_ascii_alnum_cp2(clean_t.unicode_at(tok_end)):
+					tok_end += 1
+			var tw: float = 0.0
+			for u in range(j, tok_end):
+				tw += _chat_char_w(clean_t.unicode_at(u), fs)
+			if line_w + tw > eff_w and j > pos:
+				break
+			line_w += tw
+			last_fit_end = tok_end
+			if tok_end < L and _wx_can_break_after(clean_t.unicode_at(tok_end - 1), clean_t.unicode_at(tok_end)):
+				last_ok = tok_end
+			j = tok_end
+		if j >= L:
+			var tail_s: String = clean_t.substr(pos, L - pos).strip_edges()
+			if tail_s != "":
+				out_lines.append(tail_s)
+			break
+		var brk: int = last_ok if last_ok > pos else (last_fit_end if last_fit_end > pos else mini(L, pos + 1))
+		var line_s: String = clean_t.substr(pos, brk - pos).strip_edges()
+		pos = brk
+		if line_s != "":
+			out_lines.append(line_s)
+
+
+func _finish_layout_pack(lines: PackedStringArray, fs: int, ls: int, max_w: float) -> Dictionary:
+	var max_line_w: float = 1.0
+	for ln in lines:
+		max_line_w = maxf(max_line_w, _cf().get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs).x)
+	var inner_w: float = minf(max_w, ceilf(max_line_w + 5.0))
+	var fh: float = _cf().get_height(fs)
+	var n_lines: int = lines.size()
+	var th: float = float(n_lines) * fh + float(maxi(0, n_lines - 1) * ls)
+	return {"text": "\n".join(lines), "lines": n_lines, "w": inner_w, "h": th}
+
+
+func _wx_avatar_panel(initial_s: String, bg_col: Color) -> PanelContainer:
+	var av := PanelContainer.new()
+	av.custom_minimum_size = Vector2(62, 62)
+	av.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	av.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	av.add_theme_stylebox_override("panel", _wx_box(bg_col, 8, 4))
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := _wx_lbl(initial_s, 28, Color(1, 1, 1, 1), false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	av.add_child(l)
+	return av
+
+
+func _npc_avatar_color(name_s: String) -> Color:
+	var palette: Array = [
+		Color(0.42, 0.56, 0.62, 1), Color(0.71, 0.55, 0.40, 1), Color(0.49, 0.60, 0.43, 1),
+		Color(0.60, 0.48, 0.55, 1), Color(0.37, 0.55, 0.48, 1), Color(0.55, 0.48, 0.42, 1),
+		Color(0.43, 0.50, 0.64, 1), Color(0.66, 0.48, 0.42, 1),
+	]
+	return palette[posmod(name_s.hash(), palette.size())] as Color
+
+
+func _make_chat_row(msg: Dictionary, prof: Dictionary, chat_inner_w: float, show_time: bool = false) -> Control:
+	var kind_s: String = str(msg.get("kind", "npc"))
+	var text_s: String = str(msg.get("text", ""))
+	if kind_s == "sys":
+		var wrap_h := HBoxContainer.new()
+		wrap_h.alignment = BoxContainer.ALIGNMENT_CENTER
+		wrap_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pill := PanelContainer.new()
+		pill.add_theme_stylebox_override("panel", _wx_box(Color(0.84, 0.90, 0.96, 0.88), 6, 8))
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sl := _wx_lbl(text_s, 17, Color(0.40, 0.50, 0.62, 1.0), false)
+		sl.custom_minimum_size = Vector2(min_w_for_label(text_s, 17) + 6.0, 0)
+		pill.add_child(sl)
+		wrap_h.add_child(pill)
+		return wrap_h
+
+	var is_me: bool = kind_s == "me"
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 12)
+
+	# 气泡内容区宽度上限约聊天区的 54%，短句紧贴合宽，长句按预断行排版不二次折行
+	var max_tw: float = clampf(chat_inner_w * 0.56, 240.0, 780.0)
+	var fs: int = 23
+	var ls: int = 9
+	var lay: Dictionary = _wx_layout_text(text_s, fs, ls, max_tw)
+	var bw: float = floor(float(lay["w"]) + 36.0)
+	var bh: float = maxf(48.0, ceil(float(lay["h"]) + (40.0 if show_time else 26.0)))
+
+	var bub := Panel.new()
+	bub.custom_minimum_size = Vector2(bw, bh)
+	bub.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bub.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	bub.mouse_filter = Control.MOUSE_FILTER_PASS
+	bub.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	bub.tooltip_text = "左键点击复制这句话 · 右键更多复制选项"
+	bub.set_meta("wx_bubble", "me" if is_me else "npc")
+	bub.set_meta("copy_text", text_s)
+	bub.gui_input.connect(_on_bubble_gui_input.bind(bub, text_s))
+	var bcol: Color = ANIME_ACCENT if is_me else Color(1, 1, 1, 1)
+	bub.add_theme_stylebox_override("panel", _wx_box(bcol, 8, 0, Color(0, 0, 0, 0.05) if not is_me else Color(0, 0, 0, 0), 1))
+
+	var bl := _wx_lbl(str(lay["text"]), fs, WX_TEXT, true)
+	bl.position = Vector2(18, 12)
+	bl.size = Vector2(float(lay["w"]), float(lay["h"]))
+	bl.custom_minimum_size = Vector2(float(lay["w"]), float(lay["h"]))
+	bl.set_meta("wx_expected_lines", int(lay["lines"]))
+	bl.add_theme_constant_override("line_spacing", ls)
+	bub.add_child(bl)
+	if show_time and str(msg.get("time", "")) != "":
+		var t_stamp := _wx_lbl(str(msg.get("time", "")), 13, Color(0.30, 0.44, 0.56, 0.78) if is_me else WX_SUB, false)
+		t_stamp.position = Vector2(maxf(20.0, bw - 88.0), bh - 23.0)
+		t_stamp.size = Vector2(74, 18)
+		t_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bub.add_child(t_stamp)
+
+	# 气泡小尾巴（靠头像一侧）
+	var tail := Polygon2D.new()
+	tail.color = bcol
+	if is_me:
+		tail.polygon = PackedVector2Array([Vector2(-0.5, 13), Vector2(7, 20), Vector2(-0.5, 27)])
+	else:
+		tail.polygon = PackedVector2Array([Vector2(0.5, 13), Vector2(-7, 20), Vector2(0.5, 27)])
+
+	var name_s: String = str(prof.get("name", "街坊"))
+	var first_ch: String = name_s.substr(0, 1) if name_s.length() > 0 else "友"
+	if is_me:
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(sp)
+		row.add_child(bub)
+		row.add_child(_wx_avatar_panel("我", Color(0.33, 0.51, 0.66, 1.0)))
+		bub.add_child(tail)
+		tail.position = Vector2(bw, 0)
+	else:
+		row.add_child(_wx_avatar_panel(first_ch, _npc_avatar_color(name_s)))
+		row.add_child(bub)
+		var sp2 := Control.new()
+		sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(sp2)
+		bub.add_child(tail)
+		tail.position = Vector2(0, 0)
+	return row
+
+
+func min_w_for_label(text_s: String, fs: int) -> float:
+	return _cf().get_string_size(text_s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs).x
+
+
+func _build_wechat_talk_layout(menu: Dictionary) -> void:
+	var prof: Dictionary = menu["profile"]
+	# 外层窗口：微信桌面端浅灰窗框与柔和边框
+	talk_panel.add_theme_stylebox_override("panel", _wx_box(WX_BAR_BG, 12, 0, Color(0.64, 0.80, 0.94, 0.98), 2))
+	place_panels()
+
+	var root_v := VBoxContainer.new()
+	root_v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_v.add_theme_constant_override("separation", 0)
+	root_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	talk_panel.add_child(root_v)
+
+	# ---------- 顶栏（仿微信会话标题栏） ----------
+	var top_bar := PanelContainer.new()
+	top_bar.custom_minimum_size = Vector2(0, 74)
+	top_bar.add_theme_stylebox_override("panel", _wx_bar_box(WX_BAR_BG, Color(0.83, 0.83, 0.83, 1.0), "bottom"))
+	root_v.add_child(top_bar)
+	var top_h := HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 12)
+	top_bar.add_child(top_h)
+
+	var title_v := VBoxContainer.new()
+	title_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_v.add_theme_constant_override("separation", 2)
+	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nm_l := _wx_lbl(str(prof.get("name", "街坊")), 26, WX_TEXT, false)
+	nm_l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	title_v.add_child(nm_l)
+	var sub_s: String = "%s · %d 岁" % [str(prof.get("role_title", "")), int(prof.get("age", 30))]
+	var sub_l := _wx_lbl(sub_s, 16, WX_SUB, false)
+	sub_l.custom_minimum_size = Vector2(200, 0)
+	sub_l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	title_v.add_child(sub_l)
+	top_h.add_child(title_v)
+
+	# 关系速览小胶囊
+	var rel_pill := PanelContainer.new()
+	rel_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rel_pill.add_theme_stylebox_override("panel", _wx_box(Color(0.86, 0.94, 1.0, 1.0), 14, 8))
+	var rel_txt: String = "好感 %d · 信任 %d" % [int(prof.get("affinity", 0)), int(prof.get("trust", 0))]
+	if external_mode:
+		rel_txt = "好感 %d / 100" % int(clampf(float(prof.get("trust", 0)), 0.0, 100.0))
+	var rel_l := _wx_lbl(rel_txt, 17, Color(0.18, 0.48, 0.74, 1.0), false)
+	rel_l.custom_minimum_size = Vector2(min_w_for_label(rel_txt, 17) + 10.0, 0)
+	rel_pill.add_child(rel_l)
+	top_h.add_child(rel_pill)
+
+	top_h.add_child(_wx_btn("聊天列表", _toggle_chat_sidebar, 118, 46, "accent_tint" if _chat_sidebar_open else "plain", 19))
+	top_h.add_child(_wx_btn("复制记录", func() -> void: _copy_transcript_action(false, talk_panel), 118, 46, "plain", 19))
+	top_h.add_child(_wx_btn("档案", _toggle_profile_drawer, 96, 46, "accent_tint" if _drawer_open else "plain", 19))
+	top_h.add_child(_wx_btn("长篇人物传记", func() -> void: _bio_view = true; _page_cache_key = ""; refresh_talk(_last_menu), 180, 46, "plain", 19))
+	# 保留精确文案供测试与快捷键契约查找
+	top_h.add_child(_wx_btn("关闭 (Esc)", close_dialogs, 168, 46, "plain", 19))
+
+	# ---------- 中部：聊天消息滚动区 + 可选右侧档案抽屉 ----------
+	var mid_h := HBoxContainer.new()
+	mid_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_h.add_theme_constant_override("separation", 0)
+	root_v.add_child(mid_h)
+
+	_chat_sidebar_p = _build_chat_sidebar()
+	_chat_sidebar_p.visible = _chat_sidebar_open
+	mid_h.add_child(_chat_sidebar_p)
+
+	var chat_bg := Panel.new()
+	chat_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_bg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chat_bg.add_theme_stylebox_override("panel", _wx_box(WX_BG, 0, 0))
+	mid_h.add_child(chat_bg)
+
+	_chat_scroll = ScrollContainer.new()
+	_chat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_chat_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_chat_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	chat_bg.add_child(_chat_scroll)
+
+	var chat_mc := MarginContainer.new()
+	chat_mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_mc.add_theme_constant_override("margin_left", 26)
+	chat_mc.add_theme_constant_override("margin_right", 30)
+	chat_mc.add_theme_constant_override("margin_top", 18)
+	chat_mc.add_theme_constant_override("margin_bottom", 20)
+	_chat_scroll.add_child(chat_mc)
+
+	_chat_list_v = VBoxContainer.new()
+	_chat_list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_list_v.add_theme_constant_override("separation", 16)
+	chat_mc.add_child(_chat_list_v)
+
+	_drawer_panel = PanelContainer.new()
+	_drawer_panel.custom_minimum_size = Vector2(380.0, 0)
+	_drawer_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_drawer_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_drawer_panel.visible = _drawer_open
+	_drawer_panel.add_theme_stylebox_override("panel", _wx_bar_box(WX_BAR_BG, Color(0.84, 0.84, 0.84, 1.0), "left"))
+	mid_h.add_child(_drawer_panel)
+	if _drawer_open:
+		_populate_profile_drawer(prof)
+
+	# 先按当前会话数组渲染历史气泡
+	_render_all_chat_rows()
+
+	# ---------- 底部：状态行 + 话题标签面板 + 输入栏 ----------
+	var bot_bar := PanelContainer.new()
+	var bot_sb: StyleBoxFlat = _wx_bar_box(WX_BAR_BG, Color(0.82, 0.82, 0.82, 1.0), "top")
+	bot_sb.content_margin_top = 8
+	bot_sb.content_margin_bottom = 12
+	bot_bar.add_theme_stylebox_override("panel", bot_sb)
+	root_v.add_child(bot_bar)
+
+	var bot_v := VBoxContainer.new()
+	bot_v.add_theme_constant_override("separation", 8)
+	bot_bar.add_child(bot_v)
+
+	var st_row := HBoxContainer.new()
+	st_row.add_theme_constant_override("separation", 12)
+	bot_v.add_child(st_row)
+	_chat_status_lbl = _wx_lbl(_status_line_text(menu), 16, WX_SUB, false)
+	_chat_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_row.add_child(_chat_status_lbl)
+	st_row.add_child(_wx_lbl("记录仅保留在本次游玩 · Enter 发送", 14, Color(0.68, 0.68, 0.68, 1), false))
+
+	_chips_wrap = Control.new()
+	_chips_wrap.custom_minimum_size = Vector2(0, 122.0)
+	_chips_wrap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_chips_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chips_wrap.visible = _plus_panel_open
+	bot_v.add_child(_chips_wrap)
+	var chips_sc := ScrollContainer.new()
+	chips_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	chips_sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chips_wrap.add_child(chips_sc)
+	_chat_opts_flow = HFlowContainer.new()
+	_chat_opts_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_opts_flow.add_theme_constant_override("h_separation", 10)
+	_chat_opts_flow.add_theme_constant_override("v_separation", 8)
+	chips_sc.add_child(_chat_opts_flow)
+	_rebuild_chat_opts()
+
+	var in_row := HBoxContainer.new()
+	in_row.add_theme_constant_override("separation", 10)
+	bot_v.add_child(in_row)
+	var plus_b: Button = null
+	plus_b = _wx_btn("收起话题" if _plus_panel_open else "话题列表", func() -> void:
+		_plus_panel_open = not _plus_panel_open
+		if _chips_wrap != null and is_instance_valid(_chips_wrap):
+			_chips_wrap.visible = _plus_panel_open
+		if plus_b != null and is_instance_valid(plus_b):
+			plus_b.text = "收起话题" if _plus_panel_open else "话题列表"
+	, 118, 52, "plain", 19)
+	in_row.add_child(plus_b)
+
+	_chat_input = LineEdit.new()
+	_chat_input.placeholder_text = "打字发消息（Enter 发送 · Esc 先退出输入）"
+	_chat_input.custom_minimum_size = Vector2(0, 52)
+	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_input.add_theme_font_override("font", _cf())
+	_chat_input.add_theme_font_size_override("font_size", 21)
+	_chat_input.add_theme_color_override("font_color", WX_TEXT)
+	_chat_input.add_theme_color_override("font_placeholder_color", Color(0.66, 0.66, 0.66, 1))
+	_apply_line_edit_caret_style(_chat_input, ANIME_ACCENT)
+	_chat_input.text_submitted.connect(func(_t: String) -> void: _send_free_text())
+	_chat_input.gui_input.connect(_on_chat_input_gui_input)
+	in_row.add_child(_chat_input)
+
+	in_row.add_child(_wx_btn("发送", _send_free_text, 116, 52, "send", 21))
+	_scroll_chat_bottom.call_deferred()
+	_grab_chat_focus_safe.call_deferred()
+
+
+func _status_line_text(menu: Dictionary) -> String:
+	if menu.has("footer_text"):
+		return str(menu["footer_text"])
+	var prof: Dictionary = menu.get("profile", {}) as Dictionary
+	return "今日剩余精力 %d 点  ·  当前心情：%s" % [Society.action_points, str(prof.get("mood", "平和")).substr(0, 20)]
+
+
+func _render_all_chat_rows() -> void:
+	if _chat_list_v == null or not is_instance_valid(_chat_list_v):
+		return
+	for c in _chat_list_v.get_children():
+		_chat_list_v.remove_child(c)
+		c.queue_free()
+	var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
+	var inner_w: float = maxf(600.0, _win_chat_w() - 56.0)
+	var arr_r: Array = _current_session()
+	for idx_r in range(arr_r.size()):
+		var md_r: Dictionary = arr_r[idx_r] as Dictionary
+		var show_t: bool = false
+		if str(md_r.get("kind", "")) != "sys" and str(md_r.get("time", "")) != "":
+			if idx_r == 0:
+				show_t = true
+			else:
+				var prev_m: Dictionary = arr_r[idx_r - 1] as Dictionary
+				show_t = str(prev_m.get("day", "")) != str(md_r.get("day", "")) or str(prev_m.get("time", "")) != str(md_r.get("time", ""))
+		_chat_list_v.add_child(_make_chat_row(md_r, prof, inner_w, show_t))
+	_scroll_chat_bottom.call_deferred()
+
+
+func _append_chat_msg(kind_s: String, text_s: String) -> void:
+	var t_clean: String = text_s.strip_edges()
+	if t_clean == "":
+		return
+	var sess: Array = _current_session()
+	var prev_time: String = str((sess[sess.size() - 1] as Dictionary).get("time", "")) if not sess.is_empty() else ""
+	var prev_day: int = int((sess[sess.size() - 1] as Dictionary).get("day", -1)) if not sess.is_empty() else -1
+	var item: Dictionary = {"kind": kind_s, "text": t_clean}
+	var dropped: int = _store_archive_item(_chat_key, item)
+	if _chat_list_v != null and is_instance_valid(_chat_list_v):
+		var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
+		var inner_w: float = maxf(600.0, _win_chat_w() - 56.0)
+		var stored_arr: Array = _current_session()
+		var last_st: Dictionary = stored_arr[stored_arr.size() - 1] as Dictionary
+		var show_t: bool = false
+		if kind_s != "sys":
+			show_t = (prev_time != str(last_st.get("time", ""))) or (prev_day != Society.day)
+			show_t = show_t and str(last_st.get("time", "")) != ""
+		_chat_list_v.add_child(_make_chat_row(last_st, prof, inner_w, show_t))
+		for i in range(dropped):
+			if _chat_list_v.get_child_count() > 0:
+				var first_c: Node = _chat_list_v.get_child(0)
+				_chat_list_v.remove_child(first_c)
+				first_c.queue_free()
+	_scroll_chat_bottom.call_deferred()
+
+
+# ======================= 全部人物会话列表侧栏 =======================
+
+func _toggle_chat_sidebar() -> void:
+	_chat_sidebar_open = not _chat_sidebar_open
+	if _chat_sidebar_p != null and is_instance_valid(_chat_sidebar_p):
+		_chat_sidebar_p.visible = _chat_sidebar_open
+	_render_all_chat_rows()
+
+
+func _build_chat_sidebar() -> PanelContainer:
+	var pnl := PanelContainer.new()
+	pnl.custom_minimum_size = Vector2(316.0, 0)
+	pnl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pnl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pnl.add_theme_stylebox_override("panel", _wx_bar_box(Color(0.955, 0.978, 0.996, 1.0), Color(0.82, 0.89, 0.95, 1.0), "right"))
+	# 调整内边距让列表更紧凑
+	var sb: StyleBoxFlat = _wx_bar_box(Color(0.955, 0.978, 0.996, 1.0), Color(0.82, 0.89, 0.95, 1.0), "right")
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	pnl.add_theme_stylebox_override("panel", sb)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	pnl.add_child(v)
+
+	_chat_search_edit = LineEdit.new()
+	_chat_search_edit.placeholder_text = "搜索名字或历史聊天内容…"
+	_chat_search_edit.custom_minimum_size = Vector2(0, 40)
+	_chat_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_search_edit.add_theme_font_override("font", _cf())
+	_chat_search_edit.add_theme_font_size_override("font_size", 17)
+	_chat_search_edit.add_theme_color_override("font_color", WX_TEXT)
+	_chat_search_edit.add_theme_color_override("font_placeholder_color", Color(0.64, 0.70, 0.76, 1))
+	_apply_line_edit_caret_style(_chat_search_edit, ANIME_ACCENT)
+	_chat_search_edit.text_changed.connect(func(_t: String) -> void: _rebuild_sidebar_rows())
+	_chat_search_edit.gui_input.connect(_on_chat_input_gui_input)
+	v.add_child(_chat_search_edit)
+
+	var f_row := HBoxContainer.new()
+	f_row.add_theme_constant_override("separation", 8)
+	v.add_child(f_row)
+	_side_f_all = _wx_btn("全部", func() -> void: _chat_filter_mode = "all"; _rebuild_sidebar_rows(), 90, 34, "accent_tint" if _chat_filter_mode == "all" else "plain", 17)
+	_side_f_chat = _wx_btn("聊过天", func() -> void: _chat_filter_mode = "chatted"; _rebuild_sidebar_rows(), 96, 34, "accent_tint" if _chat_filter_mode == "chatted" else "plain", 17)
+	f_row.add_child(_side_f_all)
+	f_row.add_child(_side_f_chat)
+	var cnt_lbl := _wx_lbl("  ·  聊过优先排序", 14, WX_SUB, false)
+	cnt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cnt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	f_row.add_child(cnt_lbl)
+
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	_chat_side_list_v = VBoxContainer.new()
+	_chat_side_list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_side_list_v.add_theme_constant_override("separation", 3)
+	sc.add_child(_chat_side_list_v)
+
+	_rebuild_sidebar_rows()
+	return pnl
+
+
+func _npc_node_for_chat() -> Node:
+	if external_menu_cb.is_valid():
+		var o: Object = external_menu_cb.get_object()
+		if o is Node and is_instance_valid(o):
+			return o as Node
+	var cs: Node = get_tree().current_scene
+	if cs != null:
+		return cs.get_node_or_null("NPCs")
+	return null
+
+
+func _roster_all_people() -> Array:
+	var entries: Array = []
+	var seen: Dictionary = {}
+	for aid in (Society.actors as Dictionary).keys():
+		var a: Dictionary = Society.actors[aid] as Dictionary
+		var aid_s: String = str(aid)
+		var k_act: String = "act:" + aid_s
+		entries.append({"key": k_act, "kind": "act", "ref_id": aid_s, "name": str(a.get("name", aid_s)), "sub": str(a.get("role_title", "街坊"))})
+		seen[k_act] = true
+	var npc_n: Node = _npc_node_for_chat()
+	if npc_n != null and npc_n.get("_humans") is Array:
+		for h_it in (npc_n.get("_humans") as Array):
+			var h: Dictionary = h_it as Dictionary
+			if not h.has("id") or not h.has("bio_name"):
+				continue
+			var cid: int = int(h["id"])
+			var k_cit: String = "cit:" + str(cid)
+			if seen.has(k_cit):
+				continue
+			var role_s: String = "来往行旅"
+			if str(h.get("role", "")) == "keeper":
+				role_s = "店主"
+			elif str(h.get("role", "")) == "visitor":
+				role_s = "常住居民"
+			entries.append({"key": k_cit, "kind": "cit", "ref_id": cid, "name": str(h["bio_name"]), "sub": role_s})
+			seen[k_cit] = true
+	# 归档里有但当前不在世界名单中的会话也保留在底部，历史绝不丢
+	var arch: RefCounted = _archive_obj()
+	if arch != null:
+		for ck in (arch.conversations as Dictionary).keys():
+			var k_s: String = str(ck)
+			if seen.has(k_s):
+				continue
+			var rec: Dictionary = (arch.conv_record(k_s) as Dictionary)
+			entries.append({"key": k_s, "kind": str(rec.get("kind", "cit")), "ref_id": rec.get("ref_id", 0), "name": str(rec.get("name", "旧识")), "sub": str(rec.get("role_title", "历史记录"))})
+	return entries
+
+
+func _matches_search(item_e: Dictionary, q_low: String) -> bool:
+	if q_low == "":
+		return true
+	if str(item_e["name"]).to_lower().contains(q_low) or str(item_e["sub"]).to_lower().contains(q_low):
+		return true
+	# 搜索最近 30 条历史消息内容
+	var arr: Array = _session_for_key(str(item_e["key"]))
+	for i in range(maxi(0, arr.size() - 30), arr.size()):
+		if str((arr[i] as Dictionary).get("text", "")).to_lower().contains(q_low):
+			return true
+	return false
+
+
+func _refresh_side_filter_btns() -> void:
+	for pair in [[_side_f_all, _chat_filter_mode == "all"], [_side_f_chat, _chat_filter_mode == "chatted"]]:
+		var b: Button = (pair as Array)[0] as Button
+		if b == null or not is_instance_valid(b):
+			continue
+		var active_b: bool = bool((pair as Array)[1])
+		b.add_theme_stylebox_override("normal", _wx_box(Color(0.86, 0.94, 1.0, 1) if active_b else Color(0.89, 0.94, 0.98, 1), 7, 10))
+		b.add_theme_color_override("font_color", Color(0.14, 0.42, 0.70, 1) if active_b else WX_TEXT)
+
+
+func _rebuild_sidebar_rows() -> void:
+	_refresh_side_filter_btns()
+	if _chat_side_list_v == null or not is_instance_valid(_chat_side_list_v):
+		return
+	for c in _chat_side_list_v.get_children():
+		_chat_side_list_v.remove_child(c)
+		c.queue_free()
+	_sidebar_dirty = false
+
+	var arch: RefCounted = _archive_obj()
+	var q_low: String = _chat_search_edit.text.strip_edges().to_lower() if (_chat_search_edit != null and is_instance_valid(_chat_search_edit)) else ""
+	var enriched: Array = []
+	for e_it in _roster_all_people():
+		var ed: Dictionary = e_it as Dictionary
+		var k_s: String = str(ed["key"])
+		var rec: Dictionary = arch.conv_record(k_s) if arch != null else {}
+		var chatted: bool = int(rec.get("total_msgs", 0)) > 0 or rec.has("last_ts") and float(rec.get("last_ts", 0.0)) > 0.0
+		var time_lbl: String = "未聊过"
+		var preview_s: String = str(ed["sub"]) + "  ·  还没聊过天"
+		if chatted:
+			var ld: int = int(rec.get("last_day", 1))
+			var lt: String = str(rec.get("last_time", ""))
+			time_lbl = "第%d天 %s" % [ld, lt] if lt != "" else "聊过"
+			var msgs: Array = (rec.get("messages", []) as Array)
+			for mi in range(msgs.size() - 1, -1, -1):
+				var mm: Dictionary = msgs[mi] as Dictionary
+				if str(mm.get("kind", "")) != "sys":
+					var txt_p: String = str(mm.get("text", "")).replace("\n", " ")
+					preview_s = ("我：" if str(mm.get("kind", "")) == "me" else "") + txt_p
+					break
+		if _chat_filter_mode == "chatted" and not chatted:
+			continue
+		if not _matches_search(ed, q_low):
+			continue
+		enriched.append({
+			"key": k_s, "kind": ed["kind"], "ref_id": ed["ref_id"], "name": ed["name"],
+			"chatted": chatted, "last_ts": float(rec.get("last_ts", 0.0)), "time_label": time_lbl, "preview": preview_s,
+		})
+
+	enriched.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: bool = bool(a["chatted"])
+		var cb: bool = bool(b["chatted"])
+		if ca != cb:
+			return ca
+		if ca:
+			return float(a["last_ts"]) > float(b["last_ts"])
+		return str(a["name"]) < str(b["name"])
+	)
+
+	for row_d in enriched:
+		_chat_side_list_v.add_child(_make_side_row(row_d as Dictionary))
+
+
+func _make_side_row(d: Dictionary) -> Button:
+	var is_cur: bool = str(d["key"]) == _chat_key
+	var b := Button.new()
+	b.text = ""
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 70)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_stylebox_override("normal", _wx_box(Color(0.87, 0.94, 1.0, 1) if is_cur else Color(1, 1, 1, 0.72), 7, 0))
+	b.add_theme_stylebox_override("hover", _wx_box(Color(0.90, 0.96, 1.0, 1.0), 7, 0))
+	b.add_theme_stylebox_override("pressed", _wx_box(Color(0.83, 0.92, 1.0, 1.0), 7, 0))
+	var key_s: String = str(d["key"])
+	var kind_s: String = str(d["kind"])
+	var ref_v: Variant = d["ref_id"]
+	b.pressed.connect(func() -> void: _on_sidebar_pick(key_s, kind_s, ref_v))
+
+	var name_s: String = str(d["name"])
+	var av := PanelContainer.new()
+	av.position = Vector2(9, 11)
+	av.size = Vector2(46, 46)
+	av.custom_minimum_size = Vector2(46, 46)
+	av.add_theme_stylebox_override("panel", _wx_box(_npc_avatar_color(name_s), 8, 2))
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var av_l := _wx_lbl(name_s.substr(0, 1), 21, Color(1, 1, 1, 1), false)
+	av_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av.add_child(av_l)
+	b.add_child(av)
+
+	var nm := _wx_lbl(name_s, 18, WX_TEXT, false)
+	nm.position = Vector2(65, 7)
+	nm.size = Vector2(122, 26)
+	b.add_child(nm)
+
+	var tl := _wx_lbl(str(d["time_label"]), 13, Color(0.22, 0.52, 0.72, 1.0) if bool(d["chatted"]) else Color(0.64, 0.68, 0.72, 1.0), false)
+	tl.anchor_left = 1.0
+	tl.anchor_right = 1.0
+	tl.offset_left = -114
+	tl.offset_right = -8
+	tl.offset_top = 9
+	tl.offset_bottom = 31
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.add_child(tl)
+
+	var pv := _wx_lbl(str(d["preview"]), 14, WX_SUB, false)
+	pv.anchor_left = 0.0
+	pv.anchor_right = 1.0
+	pv.offset_left = 65
+	pv.offset_right = -8
+	pv.offset_top = 37
+	pv.offset_bottom = 63
+	b.add_child(pv)
+	return b
+
+
+func _find_society_ui_host() -> Node:
+	var cur: Node = get_parent()
+	var steps: int = 0
+	while cur != null and steps < 8:
+		if cur.has_method("open_citizen") and cur.has_method("open_talk"):
+			return cur
+		cur = cur.get_parent()
+		steps += 1
+	return null
+
+
+func _on_sidebar_pick(key_s: String, kind_s: String, ref_v: Variant) -> void:
+	if key_s == _chat_key:
+		return
+	_chat_sidebar_open = true
+	var host: Node = _find_society_ui_host()
+	if host != null:
+		if kind_s == "act":
+			host.call("open_talk", str(ref_v))
+		else:
+			host.call("open_citizen", int(ref_v))
+		return
+	# 独立测试环境无宿主 UI 时的内部回退
+	if kind_s == "act":
+		open_talk(str(ref_v))
+	elif external_menu_cb.is_valid() and external_action_cb.is_valid():
+		open_external(int(ref_v), external_menu_cb, external_action_cb)
+
+
+
+
+
+func _append_npc_reply(text_s: String) -> void:
+	# 把回复按换行拆成 2~3 条连续气泡，像真人连发几条消息
+	var chunks: Array = []
+	for part in text_s.replace("\n\n", "\n").split("\n"):
+		var ps: String = str(part).strip_edges()
+		if ps != "":
+			chunks.append(ps)
+	if chunks.is_empty():
+		return
+	if chunks.size() <= 3:
+		for c_it in chunks:
+			_append_chat_msg("npc", str(c_it))
+	else:
+		for i in range(2):
+			_append_chat_msg("npc", str(chunks[i]))
+		_append_chat_msg("npc", "\n\n".join(PackedStringArray(chunks.slice(2))))
+
+
+# 把游戏模板回复拆成「纯口语台词气泡 + 灰色小动作/影响提示条」，气泡里不再念第三人称旁白或带「」书名号
+func _emit_game_action_reply(text_s: String, trace_arr: Array) -> void:
+	var info: Dictionary = _split_speech_and_stage(text_s)
+	var extras: Array = trace_arr.duplicate() if trace_arr is Array else []
+	for ex in (info["extra_sys"] as Array):
+		extras.append(ex)
+	var speeches: Array = info["speech"] as Array
+	if speeches.is_empty():
+		_append_chat_msg("npc", str(info["fallback"]))
+	else:
+		var max_sp: int = mini(3, speeches.size())
+		for i in range(max_sp):
+			_append_chat_msg("npc", str(speeches[i]))
+	# 小动作提示条（简短一条，放在台词后）+ 影响明细系统条
+	var stage_s: String = str(info["stage"])
+	if stage_s != "":
+		_append_chat_msg("sys", stage_s)
+	_append_trace_sys(extras)
+
+
+func _split_speech_and_stage(text_s: String) -> Dictionary:
+	var quotes: Array = []
+	var cursor: int = 0
+	while cursor < text_s.length():
+		var qa: int = text_s.find("「", cursor)
+		if qa < 0:
+			break
+		var qb: int = text_s.find("」", qa + 1)
+		if qb < 0:
+			break
+		var q_inner: String = text_s.substr(qa + 1, qb - qa - 1).strip_edges().replace("\n", " ")
+		if q_inner != "":
+			quotes.append(q_inner)
+		cursor = qb + 1
+
+	# 括号内系统机制说明收进系统提示，不进台词
+	var extra_sys: Array = []
+	var cleaned_all: String = text_s
+	var pcur: int = 0
+	var pout: String = ""
+	while pcur < cleaned_all.length():
+		var pa: int = cleaned_all.find("（", pcur)
+		if pa < 0:
+			pout += cleaned_all.substr(pcur)
+			break
+		var pb: int = cleaned_all.find("）", pa + 1)
+		if pb < 0:
+			pout += cleaned_all.substr(pcur)
+			break
+		pout += cleaned_all.substr(pcur, pa - pcur)
+		var pin: String = cleaned_all.substr(pa + 1, pb - pa - 1).strip_edges()
+		if pin != "":
+			var is_mech: bool = pin.contains("信任") or pin.contains("好感") or pin.contains("隐情") or pin.contains("压力") or pin.contains("立场") or pin.contains("精力") or pin.contains("记录")
+			if is_mech:
+				extra_sys.append(pin)
+		pcur = pb + 1
+	cleaned_all = pout.strip_edges()
+
+	var stage_s: String = ""
+	var cues: Array = ["叹了口气", "笑了笑", "点了点头", "摇了摇头", "摆了摆手", "看了看你", "压低声音", "沉默片刻", "愣了一下"]
+	var found_cues: Array = []
+	for c_w in cues:
+		if cleaned_all.contains(c_w):
+			found_cues.append(c_w)
+		if found_cues.size() >= 2:
+			break
+	if not found_cues.is_empty():
+		var pron: String = str((_last_menu.get("profile", {}) as Dictionary).get("pronoun", "他"))
+		stage_s = "%s%s" % [pron, "，".join(PackedStringArray(found_cues))]
+
+	var fallback_s: String = cleaned_all.replace("「", "").replace("」", "")
+	# 清理常见的第三人称引导尾句（仅在没提出台词时兜底压缩）
+	return {"speech": quotes, "stage": stage_s, "extra_sys": extra_sys, "fallback": fallback_s if fallback_s != "" else text_s}
+
+
+# ---------------- 聊天复制与输入框光标编辑辅助 ----------------
+
+func _wx_input_sb(border_col: Color, bw: int) -> StyleBoxFlat:
+	var sb := _wx_box(Color(1, 1, 1, 1), 7, 0, border_col, bw)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
+
+
+func _apply_line_edit_caret_style(le: LineEdit, focus_col: Color) -> void:
+	if le == null:
+		return
+	# 默认主题的 caret_color 是浅色，在白底输入框上几乎隐形——必须显式改成深青蓝
+	le.add_theme_color_override("caret_color", Color(0.05, 0.45, 0.85, 1.0))
+	le.add_theme_constant_override("caret_width", 3)
+	le.add_theme_color_override("selection_color", Color(0.24, 0.62, 0.96, 0.32))
+	le.add_theme_color_override("font_selected_color", WX_TEXT)
+	le.add_theme_color_override("font_color", WX_TEXT)
+	le.caret_blink = true
+	le.caret_blink_interval = 0.55
+	le.editable = true
+	le.context_menu_enabled = true
+	le.shortcut_keys_enabled = true
+	le.mouse_filter = Control.MOUSE_FILTER_STOP
+	le.add_theme_stylebox_override("normal", _wx_input_sb(Color(0.80, 0.86, 0.92, 1.0), 1))
+	le.add_theme_stylebox_override("focus", _wx_input_sb(focus_col, 2))
+
+
+func _on_bubble_gui_input(event: InputEvent, bub: Panel, clean_text: String) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed:
+			_bub_press_pos = mb.position
+			_bub_press_target = bub
+		else:
+			if _bub_press_target == bub and _bub_press_pos.distance_to(mb.position) < 10.0:
+				_copy_text_to_clipboard(clean_text, bub)
+			_bub_press_target = null
+	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		_show_copy_menu(bub, clean_text, mb.global_position)
+		if bub != null and is_instance_valid(bub):
+			bub.accept_event()
+
+
+func _copy_text_to_clipboard(text_c: String, src_bub: Control = null) -> void:
+	if text_c == "":
+		return
+	DisplayServer.clipboard_set(text_c)
+	if src_bub != null and is_instance_valid(src_bub) and src_bub.is_inside_tree():
+		# 气泡轻微闪烁反馈，用户明确知道已复制
+		var tw: Tween = create_tween()
+		tw.tween_property(src_bub, "modulate:a", 0.55, 0.08)
+		tw.tween_property(src_bub, "modulate:a", 1.0, 0.18)
+	_show_copy_hint("已复制到剪贴板")
+
+
+func _show_copy_hint(msg_s: String) -> void:
+	if talk_panel == null or not is_instance_valid(talk_panel) or not talk_panel.is_inside_tree():
+		return
+	var hint := PanelContainer.new()
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.add_theme_stylebox_override("panel", _wx_box(Color(0.20, 0.32, 0.44, 0.95), 8, 12))
+	var l := _wx_lbl(msg_s, 17, Color(1, 1, 1, 1), false)
+	l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	l.custom_minimum_size = Vector2(min_w_for_label(msg_s, 17) + 8.0, 22.0)
+	hint.add_child(l)
+	hint.position = Vector2(maxf(20.0, talk_panel.size.x - 280.0), 86.0)
+	talk_panel.add_child(hint)
+	hint.reset_size()
+	var tw: Tween = create_tween()
+	tw.tween_interval(0.75)
+	tw.tween_property(hint, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(hint.queue_free)
+
+
+func _ensure_copy_menu() -> PopupMenu:
+	if _copy_menu != null and is_instance_valid(_copy_menu):
+		return _copy_menu
+	_copy_menu = PopupMenu.new()
+	_copy_menu.name = "ChatCopyMenu"
+	_copy_menu.add_theme_font_override("font", _cf())
+	_copy_menu.add_theme_font_size_override("font_size", 20)
+	_copy_menu.add_theme_color_override("font_color", WX_TEXT)
+	_copy_menu.add_theme_stylebox_override("panel", _wx_box(Color(0.98, 0.995, 1.0, 1.0), 8, 10, Color(0.72, 0.84, 0.94, 1.0), 1))
+	_copy_menu.add_item("复制这条消息", 1)
+	_copy_menu.add_item("复制全部聊天记录（含系统提示）", 2)
+	_copy_menu.add_item("只复制我俩的对话（不含系统提示）", 3)
+	_copy_menu.id_pressed.connect(_on_copy_menu_id)
+	add_child(_copy_menu)
+	return _copy_menu
+
+
+func _show_copy_menu(bub: Panel, clean_text: String, global_pos: Vector2) -> void:
+	_copy_menu_bubble_text = clean_text
+	var m: PopupMenu = _ensure_copy_menu()
+	m.reset_size()
+	m.position = Vector2i(int(global_pos.x), int(global_pos.y))
+	m.popup()
+
+
+func _on_copy_menu_id(id_v: int) -> void:
+	if id_v == 1:
+		_copy_text_to_clipboard(_copy_menu_bubble_text, talk_panel)
+	elif id_v == 2:
+		_copy_transcript_action(true, talk_panel)
+	elif id_v == 3:
+		_copy_transcript_action(false, talk_panel)
+
+
+func _format_chat_transcript(include_sys: bool) -> String:
+	var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
+	var name_s: String = str(prof.get("name", "对方"))
+	var lines := PackedStringArray()
+	lines.append("与 %s 的聊天记录（截至第 %d 天）" % [name_s, Society.day])
+	for m_it in _current_session():
+		var md: Dictionary = m_it as Dictionary
+		var kind_s: String = str(md.get("kind", ""))
+		var txt_s: String = str(md.get("text", "")).strip_edges()
+		if txt_s == "":
+			continue
+		var t_prefix: String = ""
+		if str(md.get("time", "")) != "":
+			t_prefix = "[%s] " % str(md["time"])
+		if kind_s == "me":
+			lines.append(t_prefix + "我：" + txt_s)
+		elif kind_s == "npc":
+			lines.append(t_prefix + name_s + "：" + txt_s)
+		elif include_sys:
+			lines.append(t_prefix + "（" + txt_s + "）")
+	return "\n".join(lines)
+
+
+func _copy_transcript_action(include_sys: bool, src_ctrl: Control = null) -> void:
+	var txt_all: String = _format_chat_transcript(include_sys)
+	_copy_text_to_clipboard(txt_all, src_ctrl)
+
+
+func _append_trace_sys(trace_arr: Array) -> void:
+	if trace_arr.is_empty():
+		return
+	var parts := PackedStringArray()
+	for t_it in trace_arr:
+		var ts: String = str(t_it).strip_edges()
+		if ts != "" and not ts.begins_with("右侧"):
+			parts.append(ts)
+	if parts.is_empty():
+		return
+	var joined: String = "  ·  ".join(parts)
+	if joined.length() > 72:
+		joined = joined.substr(0, 70) + "…"
+	_append_chat_msg("sys", joined)
+
+
+func _scroll_chat_bottom() -> void:
+	if _chat_scroll == null or not is_instance_valid(_chat_scroll):
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(_chat_scroll):
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(_chat_scroll):
+		return
+	var vb: VScrollBar = _chat_scroll.get_v_scroll_bar()
+	if vb != null:
+		_chat_scroll.scroll_vertical = int(ceil(vb.max_value))
+
+
+func _rebuild_chat_opts() -> void:
+	if _chat_opts_flow == null or not is_instance_valid(_chat_opts_flow):
+		return
+	for c in _chat_opts_flow.get_children():
+		_chat_opts_flow.remove_child(c)
+		c.queue_free()
 
 	if _promise_mode:
-		opts_v.add_child(_mk_lbl("选择你要郑重许下的承诺（说出口就会记入承诺账本，有法律与人心双重分量）：", 14, Color(1.0, 0.86, 0.62)))
 		for po in Society.promise_offers(_talk_actor_id):
 			var pd: Dictionary = po as Dictionary
 			var pid_s: String = str(pd["id"])
-			opts_v.add_child(_mk_btn(str(pd.get("label", pd["text"])), func() -> void: _on_promise_clicked(pid_s), false, str(pd["text"])))
-		opts_v.add_child(_mk_btn("← 返回日常交流", func() -> void: _promise_mode = false; refresh_talk(Society.talk_menu(_talk_actor_id)), false))
+			var lbl_s: String = str(pd.get("label", pd.get("text", "许下承诺")))
+			var cb := _wx_btn(lbl_s, func() -> void: _on_promise_clicked(pid_s), _chip_width_for(lbl_s), 46, "white_chip", 19)
+			cb.tooltip_text = str(pd.get("text", ""))
+			cb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			_chat_opts_flow.add_child(cb)
+		var back_b := _wx_btn("← 返回日常话题", func() -> void:
+			_promise_mode = false
+			_rebuild_chat_opts()
+		, 190, 46, "plain", 19)
+		back_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_chat_opts_flow.add_child(back_b)
 	else:
-		for o_it in (menu["options"] as Array):
+		for o_it in (_last_menu.get("options", []) as Array):
 			var od: Dictionary = o_it as Dictionary
 			var oid_s: String = str(od["id"])
-			var b := _mk_btn(str(od["label"]), func() -> void: _on_talk_opt_clicked(oid_s), bool(od.get("disabled", false)), str(od.get("desc", "")))
-			if bool(od.get("disabled", false)):
-				b.text += "  （" + str(od.get("disabled_reason", "暂不可用")) + "）"
-			opts_v.add_child(b)
+			var lbl_s: String = str(od["label"])
+			var disabled_b: bool = bool(od.get("disabled", false))
+			var chip := _wx_btn(_clean_chip_label(lbl_s), func() -> void: _on_talk_opt_clicked(oid_s), _chip_width_for(lbl_s), 46, "white_chip", 19)
+			chip.disabled = disabled_b
+			chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			var tip_s: String = str(od.get("desc", ""))
+			if disabled_b and str(od.get("disabled_reason", "")) != "":
+				tip_s = str(od["disabled_reason"]) + (" · " + tip_s if tip_s != "" else "")
+			chip.tooltip_text = tip_s
+			_chat_opts_flow.add_child(chip)
+	if _chat_status_lbl != null and is_instance_valid(_chat_status_lbl):
+		_chat_status_lbl.text = _status_line_text(_last_menu)
 
-	if menu.has("footer_text"):
-		rv.add_child(_mk_lbl(str(menu["footer_text"]), 12, Color(0.7, 0.76, 0.82)))
-	else:
-		rv.add_child(_mk_lbl("今日剩余精力 %d 点 · %s" % [Society.action_points, str(menu.get("politics", ""))], 12, Color(0.7, 0.76, 0.82)))
+
+func _clean_chip_label(raw_s: String) -> String:
+	# 标签保留简短可读形式；过长括号说明放进悬停提示
+	if raw_s.length() <= 24:
+		return raw_s
+	return raw_s.substr(0, 23) + "…"
+
+
+func _chip_width_for(lbl_s: String) -> float:
+	var short_s: String = _clean_chip_label(lbl_s)
+	return clampf(min_w_for_label(short_s, 19) + 32.0, 140.0, 620.0)
+
+
+func _spoken_for_option(oid_s: String, fallback_label: String) -> String:
+	var known: Dictionary = {
+		"listen": "最近过得咋样？有啥想念叨的跟我讲讲。",
+		"private": "这儿人多嘴杂，咱找个清静地方说会儿话吧。",
+		"story": "跟我说说你以前的事呗？我挺想听的。",
+		"tea": "走，请你喝杯热茶，暖暖手。",
+		"leverage": "有件事我想私下跟你商量，不给外人讲。",
+		"expose": "这事儿我觉得还是当面说清楚比较好。",
+	}
+	if known.has(oid_s):
+		return str(known[oid_s])
+	return _clean_chip_label(fallback_label)
+
+
+func _toggle_profile_drawer() -> void:
+	_drawer_open = not _drawer_open
+	if _drawer_panel != null and is_instance_valid(_drawer_panel):
+		_drawer_panel.visible = _drawer_open
+		if _drawer_open:
+			_populate_profile_drawer(_last_menu.get("profile", {}) as Dictionary)
+	# 抽屉开关改变聊天宽度，重排气泡行宽以匹配新版心
+	_render_all_chat_rows()
+
+
+func _wx_bar_row(label_s: String, val_01: float, val_text: String, col: Color) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var l := _wx_lbl(label_s, 16, WX_SUB, false)
+	l.custom_minimum_size = Vector2(78, 0)
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hb.add_child(l)
+	var pb := ProgressBar.new()
+	pb.max_value = 1.0
+	pb.value = clampf(val_01, 0.0, 1.0)
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 14)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.add_theme_stylebox_override("fill", _wx_box(col, 6, 0))
+	pb.add_theme_stylebox_override("background", _wx_box(Color(0.89, 0.89, 0.89, 1.0), 6, 0))
+	hb.add_child(pb)
+	var vt := _wx_lbl(val_text, 15, WX_TEXT, false)
+	vt.custom_minimum_size = Vector2(46, 0)
+	vt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vt.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hb.add_child(vt)
+	return hb
+
+
+func _drawer_card(title_s: String, body_s: String) -> PanelContainer:
+	var pnl := PanelContainer.new()
+	pnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pnl.add_theme_stylebox_override("panel", _wx_box(Color(1, 1, 1, 1), 8, 12, Color(0, 0, 0, 0.04), 1))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pnl.add_child(v)
+	v.add_child(_wx_lbl(title_s, 16, WX_SUB, false))
+	if body_s != "":
+		v.add_child(_wx_lbl(body_s, 18, WX_TEXT, true))
+	return pnl
+
+
+func _populate_profile_drawer(prof: Dictionary) -> void:
+	if _drawer_panel == null or not is_instance_valid(_drawer_panel):
+		return
+	for c in _drawer_panel.get_children():
+		_drawer_panel.remove_child(c)
+		c.queue_free()
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_drawer_panel.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	sc.add_child(v)
+
+	v.add_child(_wx_lbl("聊天详情 · 他的近况", 20, WX_TEXT, false))
+	var bars_card := PanelContainer.new()
+	bars_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_card.add_theme_stylebox_override("panel", _wx_box(Color(1, 1, 1, 1), 8, 12, Color(0, 0, 0, 0.04), 1))
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 10)
+	bars_card.add_child(bv)
+	bv.add_child(_wx_lbl("当前状态：" + str(prof.get("mood", "")).substr(0, 28), 17, WX_TEXT, true))
+	bv.add_child(_wx_bar_row("压力", float(prof.get("stress", 0)) / 100.0, "%d" % int(prof.get("stress", 0)), Color(0.88, 0.40, 0.34)))
+	bv.add_child(_wx_bar_row("信任", float(prof.get("trust", 0)) / 100.0, "%d" % int(prof.get("trust", 0)), Color(0.32, 0.74, 0.44)))
+	bv.add_child(_wx_bar_row("好感", (float(prof.get("affinity", 0)) + 100.0) / 200.0, "%d" % int(prof.get("affinity", 0)), Color(0.35, 0.62, 0.86)))
+	if not external_mode:
+		bv.add_child(_wx_lbl("议题立场：%d" % int(prof.get("stance", 0)), 16, WX_SUB, false))
+	v.add_child(bars_card)
+
+	v.add_child(_drawer_card("① 最操心的事", str(prof.get("care", ""))))
+	v.add_child(_drawer_card("② 对你的印象", str(prof.get("impression", ""))))
+	v.add_child(_drawer_card("人际与性格底色", str(prof.get("social", "")) + "\n" + str(prof.get("trait_hint", "")) + "\n底线：" + str(prof.get("bottom_line", ""))))
+
+	var sec_lines := PackedStringArray()
+	for st in (prof.get("secrets", []) as Array):
+		sec_lines.append("已掌握：" + str(st))
+	if sec_lines.is_empty():
+		sec_lines.append(str(prof.get("secret_hint", "还没听到他的心里话")))
+	v.add_child(_drawer_card("隐情底牌", "\n".join(sec_lines)))
+
+	var m_notes: Array = (prof.get("micro_notes", []) as Array) if prof.get("micro_notes", []) is Array else []
+	if m_notes.size() > 0:
+		var last_n: Dictionary = m_notes[m_notes.size() - 1] as Dictionary
+		v.add_child(_drawer_card("心境微记（" + str(prof.get("micro_posture", "")) + "）", "第%d天：%s" % [int(last_n.get("day", Society.day)), BioLibrary.pronoun_text(str(last_n.get("text", "")), str(prof.get("pronoun", "他")))]))
+
+	var bio_b := _wx_btn("翻看他的长篇人物传记 →", func() -> void: _bio_view = true; _page_cache_key = ""; refresh_talk(_last_menu), 0, 50, "accent_tint", 19)
+	bio_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(bio_b)
+
+
+func _find_opt_label(oid_s: String) -> String:
+	for o_it in (_last_menu.get("options", []) as Array):
+		var od: Dictionary = o_it as Dictionary
+		if str(od["id"]) == oid_s:
+			return str(od["label"])
+	return oid_s
 
 
 func _on_promise_clicked(pid_s: String) -> void:
+	var ptext: String = ""
+	for po in Society.promise_offers(_talk_actor_id):
+		var pd: Dictionary = po as Dictionary
+		if str(pd.get("id", "")) == pid_s:
+			ptext = str(pd.get("text", ""))
+			break
+	_append_chat_msg("me", ("我向你保证：" + ptext) if ptext != "" else "我向你郑重许下一个承诺。")
 	var r: Dictionary = Society.make_promise_offer(_talk_actor_id, pid_s)
 	_promise_mode = false
 	_talk_feedback = str(r.get("text", ""))
 	_talk_trace = []
-	refresh_talk(Society.talk_menu(_talk_actor_id))
+	_last_menu = Society.talk_menu(_talk_actor_id)
+	_emit_game_action_reply(_talk_feedback, [])
+	_rebuild_chat_opts()
 
 
 func _on_talk_opt_clicked(oid_s: String) -> void:
@@ -532,6 +1817,7 @@ func _on_talk_opt_clicked(oid_s: String) -> void:
 		if oid_s == "close_citizen":
 			close_dialogs()
 			return
+		_append_chat_msg("me", _spoken_for_option(oid_s, _find_opt_label(oid_s)))
 		var re: Dictionary = external_action_cb.call(external_index, oid_s) as Dictionary
 		_talk_feedback = str(re.get("text", ""))
 		_talk_trace = (re.get("trace", []) as Array).duplicate() if re.get("trace", []) is Array else []
@@ -539,19 +1825,358 @@ func _on_talk_opt_clicked(oid_s: String) -> void:
 			close_dialogs()
 			return
 		var m_next: Dictionary = re["menu"] as Dictionary if re.get("menu", null) is Dictionary else (external_menu_cb.call(external_index) as Dictionary)
-		refresh_talk(m_next)
+		_last_menu = m_next
+		_emit_game_action_reply(_talk_feedback, _talk_trace)
+		_rebuild_chat_opts()
+		_refocus_input_later()
 		return
 	if oid_s == "promise_menu":
 		_promise_mode = true
 		_talk_feedback = ""
 		_talk_trace = []
-		refresh_talk(Society.talk_menu(_talk_actor_id))
+		_last_menu = Society.talk_menu(_talk_actor_id)
+		_append_chat_msg("sys", "承诺会记入承诺账本：兑现赢得信任，食言失去人心")
+		_rebuild_chat_opts()
 		return
+	_append_chat_msg("me", _spoken_for_option(oid_s, _find_opt_label(oid_s)))
 	var r: Dictionary = Society.talk_action(_talk_actor_id, oid_s)
 	_talk_feedback = str(r.get("text", ""))
 	_talk_trace = (r.get("trace", []) as Array).duplicate() if r.get("trace", []) is Array else []
-	refresh_talk(Society.talk_menu(_talk_actor_id))
+	_last_menu = Society.talk_menu(_talk_actor_id)
+	_emit_game_action_reply(_talk_feedback, _talk_trace)
+	_rebuild_chat_opts()
+	_refocus_input_later()
 	emit_signal("talk_action_chosen", _talk_actor_id, oid_s)
+
+
+func _on_chat_input_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var k: InputEventKey = event as InputEventKey
+		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+			get_viewport().gui_release_focus()
+			get_viewport().set_input_as_handled()
+
+
+# 玩家自由输入一条微信文字并发送：本地按人物小传口吻即时回复（无需联网/API Key）
+func _grab_chat_focus_safe() -> void:
+	if _chat_input != null and is_instance_valid(_chat_input) and _chat_input.is_inside_tree():
+		_chat_input.grab_focus()
+
+
+func _refocus_input_later() -> void:
+	if _chat_input != null and is_instance_valid(_chat_input) and talk_panel != null and talk_panel.visible and not _bio_view:
+		_grab_chat_focus_safe.call_deferred()
+
+
+func _release_talk_hold() -> void:
+	if _held_npc_obj != null and is_instance_valid(_held_npc_obj):
+		if (_held_npc_obj as Object).has_method("clear_player_talk_hold"):
+			(_held_npc_obj as Object).call("clear_player_talk_hold")
+	_held_npc_obj = null
+
+
+func _acquire_talk_hold_for_citizen(index: int) -> void:
+	_release_talk_hold()
+	if external_menu_cb.is_valid():
+		var obj: Object = external_menu_cb.get_object()
+		if obj != null and is_instance_valid(obj) and obj.has_method("set_player_talk_hold"):
+			obj.call("set_player_talk_hold", index)
+			_held_npc_obj = obj
+
+
+func _chat_api_key() -> String:
+	var k1: String = OS.get_environment("BIO_LLM_API_KEY").strip_edges()
+	if k1 != "":
+		return k1
+	return OS.get_environment("KIMI_API_KEY").strip_edges()
+
+
+# 玩家自由输入一条文字并发送：默认调用 K3.2 Flash 大模型按人设回答（显示「对方正在输入…」），失败回退本地小传匹配
+func _send_free_text() -> void:
+	if _chat_input == null or not is_instance_valid(_chat_input):
+		return
+	var txt_s: String = _chat_input.text.strip_edges()
+	if txt_s == "":
+		return
+	_chat_input.text = ""
+	_append_chat_msg("me", txt_s)
+	var req_key: String = _chat_key
+	_refocus_input_later()
+	if _llm_chat_enabled and _chat_api_key() != "":
+		_start_llm_chat_reply(req_key, txt_s)
+	else:
+		_append_chat_msg("npc", _make_local_fallback_reply(txt_s))
+
+
+# 异步回复到达后按 req_key 归属：只有当前还开着同一人的聊天才即时上屏，否则写回该人物自己的会话记录
+func _append_npc_reply_to(key_s: String, text_s: String) -> void:
+	if key_s == _chat_key and talk_panel != null and talk_panel.visible and not _bio_view and _chat_list_v != null and is_instance_valid(_chat_list_v):
+		_append_npc_reply(text_s)
+		return
+	for part in text_s.replace("\n\n", "\n").split("\n"):
+		var ps: String = str(part).strip_edges()
+		if ps != "":
+			_store_archive_item(key_s, {"kind": "npc", "text": ps})
+
+
+# 从圣经 speech_style 里剥掉具体口头禅例句（如‘不怪你、你们忙’），只留语气描述，防止模型逐句照搬
+func _strip_catchphrase_examples(style_raw: String) -> String:
+	var out_s: String = style_raw
+	for pat in ["(句尾常带一句|常说|爱说|挂在嘴边|常用)[‘'\"「][^’'\"」]*[’'\"」]", "[‘'\"「][^’'\"」]{2,}[’'\"」]"]:
+		var re := RegEx.new()
+		if re.compile(pat) == OK:
+			out_s = re.sub(out_s, "", true)
+	out_s = out_s.replace("，，", "，").replace("、，", "，").strip_edges()
+	out_s = out_s.trim_suffix("句尾常带一句").trim_suffix("常说").trim_suffix("爱说").trim_suffix("挂在嘴边").strip_edges()
+	if out_s.length() < 4:
+		return "说话自然朴实，语气随对方亲近程度放松"
+	return out_s.substr(0, 40)
+
+
+func _build_chat_sys_prompt(prof: Dictionary, bb: Dictionary) -> String:
+	var tps: Array = bb.get("turning_points", []) as Array
+	var tp_lines := PackedStringArray()
+	for tp_it in tps:
+		var td: Dictionary = tp_it as Dictionary
+		tp_lines.append("%d岁那年：%s" % [int(td.get("age", 20)), str(td.get("event", "")).substr(0, 56)])
+		if tp_lines.size() >= 4:
+			break
+	var rel_s: String = str(prof.get("impression", "初次见面，有些好奇"))
+	var npc_name_s: String = str(prof.get("name", "街坊"))
+	var style_clean_s: String = _strip_catchphrase_examples(str(bb.get("speech_style", "")))
+	return (
+		"你现在就是%s（%d岁）本人，正在用手机跟朋友打字聊天。你要完全像这个人在日常生活中说话，千万不要像AI助手、老师或写作文的人。\n"
+		+ "【你的底子】出身：%s；成长环境：%s；现在干的活：%s；此刻状态：%s；平时性格的劲儿：%s；说话的感觉：%s\n"
+		+ "【你亲身经历过的事（记在心里备用）】%s\n"
+		+ "【你们俩目前的关系】%s\n"
+		+ "【说话规矩（最重要，严格遵守）】\n"
+		+ "1. 说人话、用日常口语，句子短一点、松一点。对方问什么就直截了当答什么；答案该多就多两句，该短就短，可以只回一句话甚至几个字（常见长度 5～60 字），绝不为了凑字数硬加句子。\n"
+		+ "2. 绝对不要讲道理、总结人生哲理、喊口号、升华主题！尤其不要在每句话末尾来一句「所以说……」「做人还是要……」之类的感悟收尾。\n"
+		+ "3. 绝对不要每句都复读固定的口头禅或套话，说话自然流动就好。\n"
+		+ "4. 上面给你的经历、性格只是你心里的底，绝不要像背书一样念出设定名词（不要出现「我的人生信条是」「我的人生心愿是」「我的成长环境是」这种说法）。\n"
+		+ "5. 你们可能已经认识、聊过不止一次（参考下面的聊天记录），像熟人那样自然接话，别一上来就自我介绍、别复述刚才的开场白。\n"
+		+ "【语气参考示例（只体会这种说话松紧度，内容不要照抄）】\n"
+		+ "对方：今天忙啥呢 → 你：瞎忙呗，刚把店里那堆货理完，腰都有点直不起来了。你这会儿闲着？\n"
+		+ "对方：老家在哪 → 你：我老家在南边一个小城，那边一到春天就潮乎乎的，你估计没去过。"
+	) % [
+		npc_name_s, int(prof.get("age", 30)),
+		str(bb.get("origin", "")), str(bb.get("upbringing", "")).substr(0, 55),
+		str(prof.get("role_title", "")), str(prof.get("mood", "")).substr(0, 32),
+		str(prof.get("trait_hint", "")), style_clean_s,
+		"；".join(tp_lines),
+		rel_s,
+	]
+
+
+func _start_llm_chat_reply(req_key: String, user_text: String) -> void:
+	var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
+	var think_row: Control = null
+	if req_key == _chat_key and _chat_list_v != null and is_instance_valid(_chat_list_v):
+		think_row = _make_typing_indicator(prof)
+		_chat_list_v.add_child(think_row)
+		_chat_thinking_nodes.append(think_row)
+		_scroll_chat_bottom.call_deferred()
+
+	var http := HTTPRequest.new()
+	http.timeout = 28.0
+	add_child(http)
+	http.set_meta("chat_key", req_key)
+	http.set_meta("think_ref", think_row)
+	http.request_completed.connect(_on_chat_llm_done.bind(http))
+
+	var bkey: String = _current_bio_key()
+	var bb: Dictionary = BioLibrary.base_bio_for_key(bkey)
+	var sys_prompt: String = _build_chat_sys_prompt(prof, bb)
+
+	var sess_all: Array = _session_for_key(req_key)
+	var non_sys: Array = []
+	for m_it2 in sess_all:
+		var kd: String = str((m_it2 as Dictionary).get("kind", ""))
+		if kd == "me" or kd == "npc":
+			non_sys.append(m_it2)
+	# 去掉刚追加的最后一条我方消息（最后单独作为 user 消息附上，避免重复）
+	if not non_sys.is_empty() and str((non_sys[non_sys.size() - 1] as Dictionary).get("kind", "")) == "me":
+		non_sys.remove_at(non_sys.size() - 1)
+	var hist_start: int = maxi(0, non_sys.size() - 16)
+	var older_qs: Array = []
+	for oi in range(maxi(0, hist_start - 24), hist_start):
+		var od_m: Dictionary = non_sys[oi] as Dictionary
+		if str(od_m.get("kind", "")) == "me":
+			older_qs.append(str(od_m.get("text", "")).substr(0, 24))
+	if not older_qs.is_empty():
+		sys_prompt += "\n【你们更早之前聊过的话题】对方还跟你聊过这些：" + "；".join(PackedStringArray(older_qs)) + "。若最新话题相关可自然呼应。"
+	var msgs: Array = [{"role": "system", "content": sys_prompt}]
+	for m_it3 in non_sys.slice(hist_start, non_sys.size()):
+		var m_d: Dictionary = m_it3 as Dictionary
+		var kind_s: String = str(m_d.get("kind", ""))
+		if kind_s == "me":
+			msgs.append({"role": "user", "content": str(m_d.get("text", ""))})
+		elif kind_s == "npc":
+			msgs.append({"role": "assistant", "content": str(m_d.get("text", ""))})
+	msgs.append({"role": "user", "content": user_text})
+
+	var model_s: String = OS.get_environment("BIO_LLM_MODEL").strip_edges()
+	if model_s == "":
+		model_s = "k3.2-flash"
+	# k3.2-flash 为推理模型且服务端要求 temperature=1；max_tokens 预留 reasoning 部分，避免推理耗尽额度导致 content 为空
+	var body_d: Dictionary = {
+		"model": model_s,
+		"messages": msgs,
+		"max_tokens": 2048,
+		"temperature": 1.0,
+	}
+	var err: int = http.request(
+		"https://api.kimi.com/coding/v1/chat/completions",
+		PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + _chat_api_key()]),
+		HTTPClient.METHOD_POST, JSON.stringify(body_d))
+	if err != OK:
+		_finish_chat_http_cleanup(http)
+		_append_npc_reply_to(req_key, _make_local_fallback_reply(_last_user_text_for_session(req_key)))
+
+
+func _make_typing_indicator(prof: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 12)
+	var name_s: String = str(prof.get("name", "友"))
+	row.add_child(_wx_avatar_panel(name_s.substr(0, 1), _npc_avatar_color(name_s)))
+	var bub := Panel.new()
+	bub.custom_minimum_size = Vector2(210, 48)
+	bub.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bub.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	bub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bub.add_theme_stylebox_override("panel", _wx_box(Color(1, 1, 1, 1), 8, 0))
+	var l := _wx_lbl("对方正在输入…", 19, WX_SUB, false)
+	l.position = Vector2(18, 11)
+	l.size = Vector2(180, 28)
+	bub.add_child(l)
+	row.add_child(bub)
+	return row
+
+
+func _finish_chat_http_cleanup(http: HTTPRequest) -> void:
+	if http == null or not is_instance_valid(http):
+		return
+	var t_ref: Variant = http.get_meta("think_ref", null)
+	if t_ref is Control and is_instance_valid(t_ref as Control):
+		var tc: Control = t_ref as Control
+		_chat_thinking_nodes.erase(tc)
+		if tc.get_parent() != null:
+			tc.get_parent().remove_child(tc)
+		tc.queue_free()
+	http.queue_free()
+
+
+func _on_chat_llm_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest) -> void:
+	var req_key: String = str(http.get_meta("chat_key", _chat_key))
+	_finish_chat_http_cleanup(http)
+	var content_s: String = ""
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200:
+		var d: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if d is Dictionary:
+			var ch_v: Variant = (d as Dictionary).get("choices", [])
+			if ch_v is Array and (ch_v as Array).size() > 0 and (ch_v as Array)[0] is Dictionary:
+				var m_v: Variant = ((ch_v as Array)[0] as Dictionary).get("message", {})
+				if m_v is Dictionary:
+					content_s = str((m_v as Dictionary).get("content", ""))
+	content_s = content_s.replace("**", "").strip_edges()
+	if content_s.length() > 320:
+		content_s = content_s.substr(0, 318) + "…"
+	if content_s == "":
+		content_s = _make_local_fallback_reply(_last_user_text_for_session(req_key))
+	_append_npc_reply_to(req_key, content_s)
+	_scroll_chat_bottom.call_deferred()
+
+
+func _last_user_text_for_session(key_s: String) -> String:
+	var sess: Array = _chat_sessions.get(key_s, []) as Array
+	for i in range(sess.size() - 1, -1, -1):
+		var md: Dictionary = sess[i] as Dictionary
+		if str(md.get("kind", "")) == "me":
+			return str(md.get("text", ""))
+	return ""
+
+
+# 本地强兜底（无网络/无 Key/限额失败时用）：按问题意图精确命中名字/工作/童年/信念/习惯/具体人生事件等圣经字段
+func _make_local_fallback_reply(raw_in: String) -> String:
+	_free_chat_turn += 1
+	var q: String = raw_in.to_lower()
+	var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
+	var bb: Dictionary = BioLibrary.base_bio_for_key(_current_bio_key())
+	var name_s: String = str(prof.get("name", "我"))
+	var age_n: int = int(prof.get("age", bb.get("age", 30)))
+	var origin_s: String = str(bb.get("origin", "这一带"))
+	var upbring_s: String = str(bb.get("upbringing", "跟家里人学手艺长大"))
+	var belief_s: String = str(bb.get("belief", "做人踏实点总没错"))
+	var fear_s: String = str(bb.get("fear", "日子没个盼头"))
+	var habit_s: String = str(bb.get("habits_text", "闲时爱跟街坊坐坐聊聊"))
+	var life_s: String = str(prof.get("care", bb.get("belief", "把日子过好")))
+	var role_s: String = str(prof.get("role_title", "街坊居民"))
+	var mood_s: String = str(prof.get("mood", "歇脚"))
+
+	if ("叫什么" in q) or ("名字" in q) or ("怎么称呼" in q) or ("你是谁" in q):
+		return "我叫%s，今年 %d 岁。你直接叫我名字就行，别客气。" % [name_s, age_n]
+	if ("工作" in q) or ("营生" in q) or ("干什么" in q) or ("开店" in q) or ("生意" in q) or ("职业" in q) or ("卖什么" in q) or ("做什么活" in q):
+		return "我干的是%s这摊事，天天跟街坊和柴米油盐打交道。不算大买卖，自己挣口踏实饭呗。" % role_s
+	if ("小时候" in q) or ("童年" in q) or ("少年" in q) or ("怎么长大" in q):
+		return "我小时候啊……%s。说起来小时候吃过的那些苦，现在想想也不全是坏事。" % upbring_s
+	if ("为什么" in q) or ("怎么看" in q) or ("你觉得" in q) or ("道理" in q) or ("信念" in q):
+		var tp_hit: String = _match_turning_event(q, bb)
+		if tp_hit != "":
+			return tp_hit
+		return "我这人想得简单，就觉得%s。是我一路过来慢慢明白过来的，谈不上什么大道理。" % belief_s
+	if ("习惯" in q) or ("平时" in q) or ("爱好" in q) or ("喜欢干什么" in q) or ("闲下来" in q):
+		return "我平时日子挺规律的，%s。都是些小毛病小习惯，自己过得自在就行。" % habit_s
+	if ("哪里人" in q) or ("哪儿人" in q) or ("老家" in q) or ("家乡" in q) or ("哪里来" in q) or ("哪的人" in q):
+		return "我老家在%s。刚出来那会儿谁都不认识，现在跟这条街的街坊处熟了，也跟半个家差不多了。" % origin_s
+	if ("几岁" in q) or ("多大" in q) or ("年龄" in q) or ("年纪" in q):
+		return "我今年 %d 岁啦，一晃就这么大岁数了。" % age_n
+	if ("最近" in q) or ("怎么样" in q) or ("忙不" in q) or ("累不" in q) or ("近况" in q) or ("过得" in q):
+		return "最近就这样呗，眼下%s。心里多少还惦记着%s，日子慢慢过吧。" % [mood_s, life_s]
+	if ("怕" in q) or ("担心" in q) or ("心事" in q) or ("烦" in q) or ("压力" in q):
+		return "要说心里犯嘀咕的，我最怕的是%s。这话平时不怎么跟人说，也就是跟你聊开了。" % fear_s
+	if ("再见" in q) or ("拜拜" in q) or ("回头聊" in q) or ("先走" in q) or ("不打扰" in q):
+		return "行，那你忙去吧，路上慢点。有空再过来坐坐。"
+
+	var tp_any: String = _match_turning_event(q, bb, 2)
+	if tp_any != "":
+		return tp_any
+
+	var generics: Array = [
+		"你这么一说我也有点感触。我这人性格就这样，平时最惦记的还是%s这事，别的没想那么多。" % life_s,
+		"哈哈，这问题问得我愣了一下。我老家在%s，打小没过过什么大富大贵的日子，就觉得实在点好。" % origin_s,
+		"嗯……你这话我听着挺亲切。我眼下就盼着%s，别的慢慢来呗。" % life_s,
+	]
+	return BioLibrary.pronoun_text(str(generics[(_free_chat_turn - 1) % generics.size()]), str(prof.get("pronoun", "他")))
+
+
+func _match_turning_event(q: String, bb: Dictionary, min_hits: int = 2) -> String:
+	var cleaned: String = q
+	for stop_w in ["你", "我", "他", "她", "吗", "呢", "什么", "怎么", "为什么", "请问", "告诉我", "一下", "的", "了", "呀", "啊", "，", "。", "？", "?"]:
+		cleaned = cleaned.replace(stop_w, "")
+	var tps: Array = bb.get("turning_points", []) as Array
+	var best_s: String = ""
+	var best_score: int = 0
+	for tp_it in tps:
+		var td: Dictionary = tp_it as Dictionary
+		var ev: String = str(td.get("event", ""))
+		var score: int = 0
+		for bi in range(maxi(0, cleaned.length() - 1)):
+			var gram: String = cleaned.substr(bi, 2)
+			if gram.strip_edges().length() == 2 and ev.contains(gram):
+				score += 1
+		if score > best_score:
+			best_score = score
+			best_s = ev
+	if best_s != "" and best_score >= min_hits:
+		var clean_ev: String = BioLibrary.pronoun_text(best_s, str(bb.get("pronoun", "他")))
+		return "你说的这个让我想起以前的事：%s。那阵子挺不容易的，也让我后来做事更看重实在两个字。" % clean_ev
+	return ""
+
+
+# 兼容旧调用签名
+func _make_free_chat_reply(raw_in: String, _prof: Dictionary) -> String:
+	return _make_local_fallback_reply(raw_in)
 
 
 # ---------------------------------------------------------------------------

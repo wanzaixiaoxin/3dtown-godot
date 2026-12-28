@@ -345,13 +345,39 @@ func _open_shop(s: Dictionary) -> void:
 	var char_key: String = str(Config.SHOP_TYPES[type_idx])
 	var shop_name: String = str(Config.SHOP_NAMES[type_idx])
 	var flavor: Dictionary = SHOP_FLAVOR.get(char_key, SHOP_FLAVOR["茶"])
-	_dialog_context = {"kind": "shop", "shop": s, "flavor": flavor, "name": shop_name}
+	_dialog_context = {"kind": "shop", "shop": s, "flavor": flavor, "name": shop_name, "keeper_id": _keeper_talk_id_for_shop(s)}
 	if audio != null:
 		audio.play_interact_chime()
-	GameState.open_dialog("「%s」" % shop_name, str(flavor["greet"]), [
-		{"id": "shop_treat", "label": str(flavor["label"])},
-		{"id": "close", "label": "继续逛街"},
-	])
+	var shop_opts: Array = [{"id": "shop_treat", "label": str(flavor["label"])}]
+	if int(_dialog_context["keeper_id"]) >= 0:
+		shop_opts.append({"id": "chat_keeper", "label": "坐下来跟掌柜好好聊聊（微信式私聊）"})
+	shop_opts.append({"id": "close", "label": "继续逛街"})
+	GameState.open_dialog("「%s」" % shop_name, str(flavor["greet"]), shop_opts)
+
+
+func _keeper_talk_id_for_shop(s: Dictionary) -> int:
+	if _npcs == null or not is_instance_valid(_npcs):
+		return -1
+	var n_shops_v: Variant = _npcs.get("_shops")
+	if not (n_shops_v is Array):
+		return -1
+	var n_shops: Array = n_shops_v as Array
+	var target_si: int = -1
+	for i in range(n_shops.size()):
+		var os: Dictionary = n_shops[i] as Dictionary
+		if is_equal_approx(float(os.get("z", 0.0)), float(s.get("z", -999.0))) and is_equal_approx(float(os.get("customer_x", 0.0)), float(s.get("customer_x", -999.0))):
+			target_si = i
+			break
+	if target_si < 0:
+		return -1
+	var hs_v: Variant = _npcs.get("_humans")
+	if not (hs_v is Array):
+		return -1
+	for h_it in (hs_v as Array):
+		var h: Dictionary = h_it as Dictionary
+		if str(h.get("role", "")) == "keeper" and int(h.get("shop", -2)) == target_si:
+			return int(h.get("id", -1))
+	return -1
 
 
 func interact_pet() -> bool:
@@ -407,9 +433,15 @@ func _on_dialog_chosen(id: String) -> void:
 				if audio != null:
 					audio.play_interact_chime()
 				GameState.request_toast(str(flavor["toast"]))
-				GameState.open_dialog("「%s」" % str(_dialog_context["name"]), str(flavor["reply"]), [
-					{"id": "close", "label": "谢谢掌柜，继续逛"},
-				])
+				var after_opts: Array = []
+				if int(_dialog_context.get("keeper_id", -1)) >= 0:
+					after_opts.append({"id": "chat_keeper", "label": "继续和掌柜聊聊（微信式私聊）"})
+				after_opts.append({"id": "close", "label": "谢谢掌柜，继续逛"})
+				GameState.open_dialog("「%s」" % str(_dialog_context["name"]), str(flavor["reply"]), after_opts)
+		"chat_keeper":
+			var kid: int = int(_dialog_context.get("keeper_id", -1))
+			if kid >= 0:
+				Society.ambient_talk_requested.emit(kid)
 		"goto_pond":
 			var pond_lm: Dictionary = Config.MAP_LANDMARKS[Config.MAP_LANDMARKS.size() - 1]
 			for item in Config.MAP_LANDMARKS:

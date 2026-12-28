@@ -6,6 +6,7 @@ signal state_changed()
 signal day_advanced(day: int)
 signal talk_requested(actor_id: String)
 signal ambient_talk_requested(citizen_index: int)
+signal chat_hub_requested()
 signal scenario_updated(scenario_id: String)
 signal meeting_changed(active: bool, scenario_id: String)
 signal farewell_ready(report: Dictionary)
@@ -17,6 +18,7 @@ const EventRouter = preload("res://society/core/event_router.gd")
 const ExtensionLoader = preload("res://society/core/extension_loader.gd")
 const ActorState = preload("res://society/characters/actor_state.gd")
 const BioLibrary = preload("res://society/biography/bio_library.gd")
+const ChatArchive = preload("res://society/characters/chat_archive.gd")
 const RelationshipGraph = preload("res://society/characters/relationship_graph.gd")
 const CharacterEngine = preload("res://society/characters/character_engine.gd")
 const GovernanceState = preload("res://society/policies/governance_state.gd")
@@ -107,6 +109,8 @@ func load_plugins() -> void:
 
 
 var _suspend_autosave: bool = false
+var chat_archive = null
+var _chat_save_accum: float = 0.0
 
 
 func reset_sandbox(seed_value: int = -1) -> void:
@@ -123,6 +127,7 @@ func reset_sandbox(seed_value: int = -1) -> void:
 	promises = PromiseLedger.new()
 	inbox = StoryInbox.new()
 	flags.clear()
+	chat_archive = ChatArchive.new()
 	actors.clear()
 	scenario_states.clear()
 	world_objects.clear()
@@ -162,6 +167,11 @@ func reset_sandbox(seed_value: int = -1) -> void:
 # 时钟推进与每日结算
 # ---------------------------------------------------------------------------
 func _process(delta: float) -> void:
+	if chat_archive != null and chat_archive.dirty and persist_enabled and GameState.persist_enabled:
+		_chat_save_accum += delta
+		if _chat_save_accum >= 3.0:
+			_chat_save_accum = 0.0
+			save_to_disk()
 	if sim_paused or GameState.inspector_open or bool(GameState.get("society_modal_open")):
 		return
 	# 只在主场景有玩家时自然流动模拟日（观察室/纯工具场景不自行计时）
@@ -544,7 +554,21 @@ func get_actor_handler(scenario_id: String) -> Object:
 
 
 func profile_card(actor_id: String) -> Dictionary:
-	return char_engine.profile_card(actor_id)
+	var c: Dictionary = char_engine.profile_card(actor_id)
+	c["pronoun"] = _actor_pron(actor_id)
+	return c
+
+
+func _actor_pron(actor_id: String) -> String:
+	if not actors.has(actor_id):
+		return "他"
+	var a: Dictionary = actors[actor_id]
+	var bio_d: Dictionary = a.get("bio", {}) as Dictionary
+	var p0: String = str(a.get("pronoun", bio_d.get("pronoun", "")))
+	if p0 == "她" or p0 == "他":
+		return p0
+	var bb: Dictionary = BioLibrary.base_bio_for_key("named:" + actor_id)
+	return str(bb.get("pronoun", "他"))
 
 
 func generate_greeting(actor_id: String) -> String:
@@ -649,6 +673,13 @@ func talk_menu(actor_id: String) -> Dictionary:
 
 
 func talk_action(actor_id: String, option_id: String) -> Dictionary:
+	var r: Dictionary = _talk_action_impl(actor_id, option_id)
+	if r.has("text"):
+		r["text"] = BioLibrary.pronoun_text(str(r["text"]), _actor_pron(actor_id))
+	return r
+
+
+func _talk_action_impl(actor_id: String, option_id: String) -> Dictionary:
 	if not actors.has(actor_id):
 		return {"ok": false, "text": "找不到这位街坊。"}
 	var a: Dictionary = actors[actor_id]
@@ -995,6 +1026,7 @@ func to_save_dict() -> Dictionary:
 		"world_objects": world_objects.duplicate(true), "promises": promises.list_all().duplicate(true),
 		"arcs": arcs.to_dict(), "dramas": dramas.to_dict(), "inbox": inbox.to_dict(),
 		"next_review_day": _next_review_day,
+		"chat_archive": (chat_archive.to_dict() if chat_archive != null else {}),
 	}
 
 
@@ -1016,6 +1048,9 @@ func from_save_dict(d: Dictionary) -> void:
 	dramas.from_dict(d.get("dramas", {}) as Dictionary)
 	inbox.from_dict(d.get("inbox", {}) as Dictionary)
 	_next_review_day = int(d.get("next_review_day", 45))
+	if chat_archive == null:
+		chat_archive = ChatArchive.new()
+	chat_archive.from_dict(d.get("chat_archive", {}) as Dictionary)
 	emit_signal("state_changed")
 	emit_signal("day_advanced", day)
 
@@ -1028,6 +1063,8 @@ func save_to_disk() -> bool:
 		return false
 	f.store_string(JSON.stringify(to_save_dict()))
 	f.close()
+	if chat_archive != null:
+		chat_archive.dirty = false
 	return true
 
 

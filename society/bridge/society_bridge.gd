@@ -62,6 +62,7 @@ func _ready() -> void:
 	Society.connect("meeting_changed", Callable(self, "_on_meeting_changed"))
 	Society.connect("talk_requested", Callable(self, "_on_talk_requested"))
 	Society.connect("ambient_talk_requested", Callable(self, "_on_ambient_talk_requested"))
+	Society.connect("chat_hub_requested", Callable(self, "_on_chat_hub_requested"))
 	_on_state_changed()
 
 
@@ -826,3 +827,8 @@ func _on_talk_requested(actor_id: String) -> void:
 func _on_ambient_talk_requested(citizen_index: int) -> void:
 	if ui_layer != null and ui_layer.has_method("open_citizen"):
 		ui_layer.call("open_citizen", citizen_index)
+
+
+func _on_chat_hub_requested() -> void:
+	if ui_layer != null and ui_layer.has_method("open_chat_directory"):
+		ui_layer.call("open_chat_directory")

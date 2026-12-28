@@ -597,6 +597,20 @@ func citizen_doing_text(h: Dictionary) -> String:
 	return "在街上慢悠悠走着"
 
 
+# 玩家正在和某位市民聊天时的原地停留锚点（关窗或模态关闭自动释放，绝不会把人锁死）
+var _talk_hold_id: int = -1
+var _talk_hold_pos: Vector2 = Vector2.ZERO
+
+func set_player_talk_hold(citizen_id: int) -> void:
+	_talk_hold_id = citizen_id
+	var ii: int = _ambient_index(citizen_id)
+	if ii >= 0:
+		_talk_hold_pos = (_humans[ii]["pos"] as Vector2)
+
+func clear_player_talk_hold() -> void:
+	_talk_hold_id = -1
+
+
 func _ambient_index(idx: int) -> int:
 	for i in range(_humans.size()):
 		if int(_humans[i]["id"]) == idx:
@@ -653,36 +667,51 @@ func get_nearest_ambient_citizen(player_pos: Vector3, max_dist: float = 2.2) -> 
 
 
 func _citizen_greeting(h: Dictionary) -> String:
-	var bio: Dictionary = h["bio"]
-	var origin_s: String = str(bio["origin"])
 	var doing_s: String = citizen_doing_text(h)
 	var met: int = int(h["met_count"])
+	var cid: int = int(h.get("id", 0))
+	var tone: String = str(h["bio_tone"])
+	var is_keeper: bool = str(h.get("role", "")) == "keeper"
+
+	# 初次见面/还不熟：只说当下街头的自然搭话，绝不主动背老家、出身、人生履历
+	if met <= 0:
+		if is_keeper:
+			var k_lines: Array = ["来啦？随便看看，不急着买。", "你好呀，进店坐会儿，需要啥跟我说。", "客官来了，慢慢看，看中啥喊我一声。"]
+			return str(k_lines[posmod(cid, k_lines.size())])
+		var s_lines: Array = []
+		match tone:
+			"sociable_granny", "forgiven_healer":
+				s_lines = ["哟，面生得很呐！找我有事？", "你好呀！刚想找人唠两句呢，啥事？"]
+			"proud_veteran", "rule_guardian":
+				s_lines = ["你好。有什么事吗？", "你好，找我有什么事？"]
+			"bookworm_lonely":
+				s_lines = ["啊……你好。你也在这附近逛？", "你好。刚才走神了，你找我有事？"]
+			"wandering_traveler":
+				s_lines = ["你好，也是路过这条街的？", "朋友，面生得很，有事吗？"]
+			_:
+				s_lines = ["你好呀，有什么事吗？", "你好，有什么事需要帮忙的吗？"]
+		return str(s_lines[posmod(cid + met, s_lines.size())])
+
+	# 见过一两面：认得对方，自然打招呼，不重复背出身
+	if met < 3:
+		var a_lines: Array = ["哎，又是你呀，今儿个不忙？", "是你呀，又在这条街碰见了。", "你好呀，又遇见你了，随便聊两句？"]
+		return str(a_lines[posmod(cid + met, a_lines.size())])
+
+	# 老熟人了：可以带出熟悉感、共同记忆或当下状态
+	var aff_g: float = float(h.get("citizen_affinity", 18.0))
 	var op_cg: float = float((h.get("rel_posture", {"open_to_player": 0.0}) as Dictionary).get("open_to_player", 0.0))
 	if not (h.get("micro_notes", []) as Array).is_empty() or absf(op_cg) >= 0.02:
-		var aff_g: float = float(h.get("citizen_affinity", 18.0))
 		var tier_g: String = "softening"
 		if op_cg < -0.025:
 			tier_g = "guarded"
 		elif aff_g >= 55.0 and op_cg > 0.03:
 			tier_g = "familiar"
-		var cline: String = BIO_LIBRARY.tone_tier_line("ambient:%d" % int(h["id"]), tier_g, Society.day + int(h["id"]) * 3)
+		var cline: String = BIO_LIBRARY.tone_tier_line("ambient:%d" % cid, tier_g, Society.day + cid * 3)
 		if cline != "":
 			return cline
-	if met >= 3 and int(h.get("tea_day", -1)) >= 0:
-		return "哟，是你呀！上次那碗热茶我到现在还记着呢。我老家在%s，这会儿正%s——来，再跟我说道说道。" % [origin_s, doing_s]
-	if met > 0:
-		return "哎，又是你！我是%s人，这会儿%s。上次跟你聊完我心里挺热乎的，今儿个还想聊点啥？" % [origin_s, doing_s]
-	var tone: String = str(h["bio_tone"])
-	match tone:
-		"sociable_granny", "forgiven_healer":
-			return "哟，这位朋友面生得很呐！吃了没？我是从%s来的，这会儿%s。站着也是站着，陪我说两句呗。" % [origin_s, doing_s]
-		"proud_veteran", "rule_guardian":
-			return "你好。我在%s出生长大，这会儿%s。有话就直说，我这人不喜欢绕弯子。" % [origin_s, doing_s]
-		"bookworm_lonely":
-			return "……啊，你跟我打招呼呢。我刚在想书里的一个句子。我是%s人，这会儿%s。" % [origin_s, doing_s]
-		"wandering_traveler":
-			return "朋友，你也是赶路的人吧？我从%s一路过来，这会儿%s。这条街上的故事，我可知道不少。" % [origin_s, doing_s]
-	return "你好呀。我是%s人，这会儿正%s。你要是不赶时间，咱聊两句？" % [origin_s, doing_s]
+	if int(h.get("tea_day", -1)) >= 0:
+		return "哟，是你呀！上次那碗热茶我到现在还记着呢。这会儿%s——来，再跟我说道说道。" % doing_s
+	return "哟，老朋友来了！我正%s呢，今儿个想聊点啥？" % doing_s
 
 
 func get_citizen_talk_menu(index: int) -> Dictionary:
@@ -1851,12 +1880,23 @@ func _process(delta: float) -> void:
 	_time += dt
 	_night_amount += (_night_target - _night_amount) * minf(1.0, dt * 2.5)
 	_speed_scale = 1.0 - _night_amount * (1.0 - Config.NPC_NIGHT_SPEED_SCALE)
+	if _talk_hold_id >= 0 and not GameState.society_modal_open:
+		_talk_hold_id = -1
 
 	for i in range(_humans.size()):
 		var h: Dictionary = _humans[i]
 		if not bool(h["active"]):
 			continue
 		h["moving"] = false
+		if _talk_hold_id >= 0 and int(h["id"]) == _talk_hold_id:
+			# 被玩家拉住聊天：不推进行程与移动状态，原地转身面向玩家
+			h["path"] = []
+			if _player_ref != null and str(h["state"]) != "sit":
+				var dv_hold: Vector2 = (h["pos"] as Vector2) - Vector2(_player_ref.global_position.x, _player_ref.global_position.z)
+				if dv_hold.length_squared() > 0.01 and dv_hold.length() < 24.0:
+					h["target_yaw"] = atan2(-dv_hold.x, -dv_hold.y)
+			h["yaw"] = lerp_angle(float(h["yaw"]), float(h["target_yaw"]), minf(1.0, dt * 5.0))
+			continue
 		_tick_social_timers(h, dt)
 		if str(h["role"]) == "keeper":
 			_update_keeper(h, i, dt)
@@ -1874,6 +1914,12 @@ func _process(delta: float) -> void:
 		_move_critter(c, dt)
 	_separate_critters()
 	_update_top_visibility(dt)
+	if _talk_hold_id >= 0:
+		# 隔离/推挤结算后把位置吸回聊天锚点，保证聊天全程一步也不挪走
+		var ii_hold: int = _ambient_index(_talk_hold_id)
+		if ii_hold >= 0 and bool(_humans[ii_hold]["active"]):
+			(_humans[ii_hold] as Dictionary)["pos"] = _talk_hold_pos
+			(_humans[ii_hold] as Dictionary)["moving"] = false
 	_sync_all()
 	_sync_carry_props()
 	_rebuild_ped_cache()

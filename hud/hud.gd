@@ -226,6 +226,9 @@ func _build_toolbar() -> void:
 	_inspect_button = _make_button("观察(O)", func() -> void: GameState.toggle_inspector(), true)
 	_inspect_button.tooltip_text = "进入 NPC 观察室：单独观察人物/动物的建模、步态、动作与材质"
 	hbox.add_child(_inspect_button)
+	var chat_btn: Button = _make_button("聊天", _open_chat_hub, true)
+	chat_btn.tooltip_text = "打开人物聊天列表：查看所有人、历史聊天记录与上次聊天时间"
+	hbox.add_child(chat_btn)
 	hbox.add_child(_make_button("足迹", _show_journal, true))
 	_help_button = _make_button("帮助(H)", func() -> void: GameState.toggle_help(), true)
 	hbox.add_child(_help_button)
@@ -647,6 +650,14 @@ func _on_map_landmark(id: String) -> void:
 		return
 
 
+func _open_chat_hub() -> void:
+	if GameState.inspector_open:
+		GameState.set_inspector_open(false)
+	if GameState.dialog_active:
+		GameState.close_dialog()
+	Society.chat_hub_requested.emit()
+
+
 func _show_journal() -> void:
 	var names: Array[String] = []
 	for item in Config.MAP_LANDMARKS:
@@ -863,7 +874,7 @@ func _update_perf_label() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameState.inspector_open:
+	if GameState.inspector_open or GameState.society_modal_open:
 		return
 	if not (event is InputEventKey):
 		return

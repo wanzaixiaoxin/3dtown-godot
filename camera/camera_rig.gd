@@ -96,7 +96,7 @@ func reset_overview() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if GameState.inspector_open:
+	if GameState.inspector_open or GameState.society_modal_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: InputEventKey = event as InputEventKey

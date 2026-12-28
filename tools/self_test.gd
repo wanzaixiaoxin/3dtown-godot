@@ -643,6 +643,297 @@ func _run_suite() -> void:
 		ui_cs.call("close_all")
 		await get_tree().process_frame
 
+		# 17b. 微信式对话界面：绿/白气泡、系统提示、历史保留、自由文本回复、档案抽屉
+		var dlg_wx: Node = ui_cs.get("_dialog")
+		ui_cs.call("open_citizen", 3)
+		await get_tree().process_frame
+		var rows0_wx: int = (dlg_wx.get("_chat_list_v") as VBoxContainer).get_child_count()
+		_check(rows0_wx >= 2 and bool(dlg_wx.get("_bio_view")) == false, "WeChat chat opens with initial sys notice and greeting bubble")
+		var has_npc_bub: bool = false
+		for r_it in (dlg_wx.get("_chat_list_v") as VBoxContainer).get_children():
+			for sub_it in (r_it as Node).get_children():
+				if sub_it is Panel and (sub_it as Panel).has_meta("wx_bubble") and str((sub_it as Panel).get_meta("wx_bubble")) == "npc":
+					has_npc_bub = true
+		_check(has_npc_bub, "NPC message rendered as left bubble with wx_bubble meta")
+		# 点击讲故事动作：追加我方绿气泡 + 对方回复气泡 + 影响系统条
+		dlg_wx.call("_on_talk_opt_clicked", "story")
+		await get_tree().process_frame
+		var rows_after_story: int = (dlg_wx.get("_chat_list_v") as VBoxContainer).get_child_count()
+		_check(rows_after_story > rows0_wx + 1, "Choosing story topic appends player bubble and NPC reply bubbles (%d -> %d)" % [rows0_wx, rows_after_story])
+		var green_bubs: int = 0
+		for r_it2 in (dlg_wx.get("_chat_list_v") as VBoxContainer).get_children():
+			for sub_it2 in (r_it2 as Node).get_children():
+				if sub_it2 is Panel and (sub_it2 as Panel).has_meta("wx_bubble") and str((sub_it2 as Panel).get_meta("wx_bubble")) == "me":
+					green_bubs += 1
+					var sb_wx: StyleBoxFlat = (sub_it2 as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+					if green_bubs == 1:
+						_check(sb_wx.bg_color.b > sb_wx.bg_color.r + 0.1 and sb_wx.bg_color.b > sb_wx.bg_color.g, "Player bubble uses single anime sky-blue accent color")
+		_check(green_bubs >= 1, "Player message rendered as right accent bubble")
+		# 气泡排版回归：预断行后 Label 实际行数必须与气泡预留行数一致，文字高度不溢出气泡
+		var bubble_fit_ok: bool = true
+		for r_fit in (dlg_wx.get("_chat_list_v") as VBoxContainer).get_children():
+			for sub_fit in (r_fit as Node).get_children():
+				if sub_fit is Panel and (sub_fit as Panel).has_meta("wx_bubble"):
+					var bf_p: Panel = sub_fit as Panel
+					for bc_fit in bf_p.get_children():
+						if bc_fit is Label:
+							var lb_fit: Label = bc_fit as Label
+							if lb_fit.has_meta("wx_expected_lines"):
+								if lb_fit.get_line_count() != int(lb_fit.get_meta("wx_expected_lines")) or lb_fit.get_minimum_size().y > bf_p.size.y - 12.0:
+									bubble_fit_ok = false
+		_check(bubble_fit_ok, "WeChat bubbles fit text lines tightly with zero re-wrap overflow")
+		# 刷新与传记往返不丢聊天记录
+		dlg_wx.call("refresh_talk", dlg_wx.get("_last_menu"))
+		await get_tree().process_frame
+		_check((dlg_wx.get("_chat_list_v") as VBoxContainer).get_child_count() == rows_after_story, "Chat history survives refresh_talk rebuild")
+		dlg_wx.set("_bio_view", true)
+		dlg_wx.call("refresh_talk", dlg_wx.get("_last_menu"))
+		dlg_wx.set("_bio_view", false)
+		dlg_wx.call("refresh_talk", dlg_wx.get("_last_menu"))
+		await get_tree().process_frame
+		_check((dlg_wx.get("_chat_list_v") as VBoxContainer).get_child_count() == rows_after_story, "Chat history survives biography reader round-trip")
+		# 自由输入文字发送并得到小传口吻回复（自测强制走本地离线兜底，不发起真实网络请求）
+		dlg_wx.set("_llm_chat_enabled", false)
+		(dlg_wx.get("_chat_input") as LineEdit).text = "你好，最近忙不忙？"
+		dlg_wx.call("_send_free_text")
+		await get_tree().process_frame
+		var sess_wx: Array = dlg_wx.get("_chat_sessions").get(dlg_wx.get("_chat_key"), []) as Array
+		var last_two_ok: bool = sess_wx.size() >= 2 and str((sess_wx[sess_wx.size() - 2] as Dictionary)["kind"]) == "me" and str((sess_wx[sess_wx.size() - 2] as Dictionary)["text"]) == "你好，最近忙不忙？" and str((sess_wx[sess_wx.size() - 1] as Dictionary)["kind"]) == "npc"
+		_check(last_two_ok and (dlg_wx.get("_chat_input") as LineEdit).text == "", "Free-text chat appends player text, clears input and receives NPC reply")
+		# 档案抽屉开关与话题面板折叠
+		dlg_wx.call("_toggle_profile_drawer")
+		_check(bool(dlg_wx.get("_drawer_open")) and (dlg_wx.get("_drawer_panel") as PanelContainer).visible, "Profile drawer opens on toggle")
+		dlg_wx.call("_toggle_profile_drawer")
+		_check(not bool(dlg_wx.get("_drawer_open")) and not (dlg_wx.get("_drawer_panel") as PanelContainer).visible, "Profile drawer closes cleanly")
+		# 关闭按钮契约（精确文字）
+		# 本地兜底问答对题性：名字、年龄、工作直接命中对应事实
+		(dlg_wx.get("_chat_input") as LineEdit).text = "你叫什么名字？"
+		dlg_wx.call("_send_free_text")
+		var sess_name: Array = dlg_wx.get("_chat_sessions").get(dlg_wx.get("_chat_key"), []) as Array
+		var last_msg_d: Dictionary = sess_name[sess_name.size() - 1] as Dictionary
+		var expected_name: String = str((dlg_wx.get("_last_menu")["profile"] as Dictionary)["name"])
+		_check(str(last_msg_d["kind"]) == "npc" and str(last_msg_d["text"]).contains(expected_name), "Local chat fallback answers name question with actual NPC name")
+		(dlg_wx.get("_chat_input") as LineEdit).text = "你今年多大年纪？"
+		dlg_wx.call("_send_free_text")
+		sess_name = dlg_wx.get("_chat_sessions").get(dlg_wx.get("_chat_key"), []) as Array
+		last_msg_d = sess_name[sess_name.size() - 1] as Dictionary
+		var expected_age_s: String = str(int((dlg_wx.get("_last_menu")["profile"] as Dictionary)["age"]))
+		_check(str(last_msg_d["text"]).contains(expected_age_s), "Local chat fallback answers age question with actual NPC age")
+
+		# 聊天开着时全局快捷键 J/T/H 不得顶掉或覆盖聊天窗口
+		var ui_notebook_wx: Control = ui_cs.get("_notebook") as Control
+		var ev_j := InputEventKey.new()
+		ev_j.keycode = KEY_J
+		ev_j.pressed = true
+		ui_cs._unhandled_input(ev_j)
+		var ev_t := InputEventKey.new()
+		ev_t.keycode = KEY_T
+		ev_t.pressed = true
+		ui_cs._unhandled_input(ev_t)
+		_check(bool(dlg_wx.talk_panel.visible) and not ui_notebook_wx.visible, "J/T hotkeys are swallowed while chat window is open (IME pinyin safe)")
+		var hud_wx_h: Node = _main.get_node_or_null("HUD")
+		if hud_wx_h != null:
+			GameState.set_help_open(false)
+			var ev_h := InputEventKey.new()
+			ev_h.keycode = KEY_H
+			ev_h.pressed = true
+			hud_wx_h._unhandled_input(ev_h)
+			_check(not GameState.help_open, "H help hotkey ignored while society chat modal is open")
+
+		# 聊天按钮一律不抢键盘焦点（避免空格/回车误触关闭或重复点击）
+		var close_wx_btn: Button = _find_btn_by_label(dlg_wx.talk_panel, "关闭 (Esc)")
+		_check(close_wx_btn != null, "Close (Esc) button contract preserved in WeChat chat top bar")
+		_check(close_wx_btn != null and close_wx_btn.focus_mode == Control.FOCUS_NONE, "Chat buttons use FOCUS_NONE so Space/Enter never re-triggers buttons")
+		# 关闭释放后市民锚点清空
+		ui_cs.call("close_all")
+		dlg_wx.set("_llm_chat_enabled", true)
+		await get_tree().process_frame
+		# 17d. 市民聊天期间原地停留不走开，关窗后锚点释放恢复日常
+		var npc_hold_sys: Node = _main.get_node("NPCs")
+		ui_cs.call("open_citizen", 6)
+		await get_tree().process_frame
+		var target_cid: int = int(dlg_wx.get("external_index"))
+		var hi_hold: int = int(npc_hold_sys.call("_ambient_index", target_cid))
+		var pos_before_hold: Vector2 = Vector2.ZERO
+		if hi_hold >= 0:
+			pos_before_hold = ((npc_hold_sys.get("_humans") as Array)[hi_hold] as Dictionary)["pos"] as Vector2
+		for step_i in range(12):
+			npc_hold_sys._process(0.05)
+		var pos_after_hold: Vector2 = ((npc_hold_sys.get("_humans") as Array)[hi_hold] as Dictionary)["pos"] as Vector2 if hi_hold >= 0 else Vector2(99, 99)
+		_check(hi_hold >= 0 and pos_before_hold.distance_to(pos_after_hold) < 0.02 and int(npc_hold_sys.get("_talk_hold_id")) == target_cid, "Chat partner NPC stays anchored in place during conversation")
+		ui_cs.call("close_all")
+		await get_tree().process_frame
+		_check(int(npc_hold_sys.get("_talk_hold_id")) == -1, "NPC talk hold clears when chat closes (no stuck NPC)")
+		var bridge_hold: Node = _main.get_node_or_null("SocietyBridge")
+		if bridge_hold != null and bridge_hold.get("_rigs") is Dictionary and not (bridge_hold.get("_rigs") as Dictionary).is_empty():
+			var rig_h: Node3D = ((bridge_hold.get("_rigs") as Dictionary).values()[0]) as Node3D
+			if rig_h != null and rig_h.has_method("tick_rig"):
+				var saved_mopen: bool = GameState.society_modal_open
+				GameState.society_modal_open = true
+				var rp0: Vector3 = rig_h.global_position
+				for k_t in range(20):
+					rig_h.call("tick_rig", 0.1, Vector3(rp0.x + 12.0, rp0.y, rp0.z + 12.0), true, false, "测试", true, false)
+				var rp1: Vector3 = rig_h.global_position
+				GameState.society_modal_open = saved_mopen
+				_check(rp0.distance_to(rp1) < 0.001, "Named Society avatar rig also stays still while chat modal is open")
+
+		# 17c. 店主菜单「跟掌柜好好聊聊」入口跳转微信会话（店铺卡关闭、society 模态打开、对象正确）
+		var inter_wx: Node = _main.get_node_or_null("Interaction")
+		var hud_wx: Node = _main.get_node_or_null("HUD")
+		if inter_wx != null and hud_wx != null:
+			var shops_wx: Array = inter_wx.get("_shops") as Array
+			var shop_with_k: Dictionary = {}
+			var kid_wx: int = -1
+			for s_it in shops_wx:
+				var k_id: int = int(inter_wx.call("_keeper_talk_id_for_shop", s_it))
+				if k_id >= 0:
+					shop_with_k = s_it as Dictionary
+					kid_wx = k_id
+					break
+			_check(kid_wx >= 0, "Found shop with resident keeper for WeChat keeper chat test")
+			if kid_wx >= 0:
+				inter_wx.call("_open_shop", shop_with_k)
+				_check(GameState.dialog_active, "Shop flavor card opens before keeper chat")
+				hud_wx.call("_on_dialog_option", "chat_keeper")
+				await get_tree().process_frame
+				_check(not GameState.dialog_active and GameState.society_modal_open and bool(dlg_wx.talk_panel.visible) and bool(dlg_wx.get("external_mode")) and int(dlg_wx.get("external_index")) == kid_wx, "Clicking chat_keeper switches cleanly from shop card to keeper WeChat chat")
+				ui_cs.call("close_all")
+				await get_tree().process_frame
+		# 具名女性角色 profile_card 提供正确 pronoun（修复 talk_action 硬编码「他」）
+		var female_pron_ok: bool = true
+		var female_n: int = 0
+		for aid_wx in (Society.actors as Dictionary).keys():
+			var card_wx: Dictionary = Society.profile_card(str(aid_wx))
+			if str(card_wx.get("pronoun", "")) == "她":
+				female_n += 1
+			elif str(card_wx.get("pronoun", "")) != "他":
+				female_pron_ok = false
+		_check(female_n >= 1 and female_pron_ok, "Named actor profile cards expose correct gender pronoun (%d female)" % female_n)
+
+		# 17e. 聊天中心：全员列表、聊过/未聊标记、上次聊天时间、侧栏切换恢复历史、存档读写往返恢复上下文
+		var npc_sys_dir: Node = _main.get_node("NPCs")
+		var cit_ids_dir: Array = npc_sys_dir.call("get_citizen_ids") as Array
+		var cid_a: int = int(cit_ids_dir[0])
+		var cid_b: int = int(cit_ids_dir[1]) if cit_ids_dir.size() > 1 else cid_a
+		ui_cs.call("open_citizen", cid_a)
+		dlg_wx.set("_llm_chat_enabled", false)
+		await get_tree().process_frame
+		(dlg_wx.get("_chat_input") as LineEdit).text = "标记消息甲七七"
+		dlg_wx.call("_send_free_text")
+		await get_tree().process_frame
+		_check(bool(dlg_wx.get("_chat_sidebar_p").visible), "All-people chat sidebar visible by default")
+		var roster_all: Array = dlg_wx.call("_roster_all_people")
+		_check(roster_all.size() >= 60 and roster_all.size() <= 80, "Chat directory roster covers all named and citizen NPCs (%d people)" % roster_all.size())
+
+		# 持久化进 Society 主存档字典（含消息内容、上次时间、累计条数）
+		var saved_dict_dir: Dictionary = Society.to_save_dict()
+		var arch_saved: Dictionary = saved_dict_dir.get("chat_archive", {})
+		var conv_key_a: String = "cit:%d" % cid_a
+		var conv_a_saved: Dictionary = (arch_saved.get("conversations", {}) as Dictionary).get(conv_key_a, {})
+		_check(int(conv_a_saved.get("total_msgs", 0)) >= 2 and int(conv_a_saved.get("last_day", 0)) > 0 and str(conv_a_saved.get("last_time", "")).length() >= 4, "Chat archive stores per-person message count, game day and last chat time")
+
+		# 侧栏点击切换到另一个人 B，再切回 A 能完整看到历史
+		dlg_wx.call("_on_sidebar_pick", "cit:%d" % cid_b, "cit", cid_b)
+		await get_tree().process_frame
+		_check(str(dlg_wx.get("_chat_key")) == "cit:%d" % cid_b, "Clicking another person in chat directory switches conversation")
+		dlg_wx.call("_on_sidebar_pick", conv_key_a, "cit", cid_a)
+		await get_tree().process_frame
+		var found_mark_a: bool = false
+		for md_a in (dlg_wx.call("_current_session") as Array):
+			if str((md_a as Dictionary).get("text", "")) == "标记消息甲七七":
+				found_mark_a = true
+		_check(found_mark_a, "Switching back to person restores their persisted chat history")
+
+		# 侧栏未聊/聊过标签与上次聊天时间文本检查（遍历行内 Label）
+		dlg_wx.call("_rebuild_sidebar_rows")
+		await get_tree().process_frame
+		var has_untalked_lbl: bool = false
+		var has_lasttime_lbl: bool = false
+		for sb_row in (dlg_wx.get("_chat_side_list_v") as VBoxContainer).get_children():
+			for lbl_it in (sb_row as Node).get_children():
+				if lbl_it is Label:
+					var ltxt: String = (lbl_it as Label).text
+					if ltxt == "未聊过":
+						has_untalked_lbl = true
+					elif ltxt.begins_with("第") and ltxt.contains("天"):
+						has_lasttime_lbl = true
+		_check(has_untalked_lbl and has_lasttime_lbl, "Sidebar shows '未聊过' tag for strangers and last chat day+time for chatted people")
+		# LLM 系统提示词格式化完整（无未替换 %s/%d 占位符）且剥离了口头禅例句
+		var sp_ok: bool = true
+		for ci_p in [0, 1, 5]:
+			ui_cs.call("open_citizen", ci_p)
+			var prof_p: Dictionary = (dlg_wx.get("_last_menu")["profile"] as Dictionary)
+			var bb_p: Dictionary = load("res://society/biography/bio_library.gd").base_bio_for_key("ambient:%d" % ci_p)
+			var sp_txt: String = dlg_wx.call("_build_chat_sys_prompt", prof_p, bb_p)
+			if sp_txt.contains("%s") or sp_txt.contains("%d") or sp_txt.length() < 250:
+				sp_ok = false
+		_check(sp_ok, "LLM chat system prompt formats cleanly with no leftover placeholders and natural tone rules")
+		ui_cs.call("open_citizen", cid_a)
+		await get_tree().process_frame
+
+		# 存档往返（模拟重启/读档后上下文恢复）：清空内存档案再 from_save_dict 恢复
+		Society.chat_archive.from_dict({})
+		_check(Society.chat_archive.chat_count(conv_key_a) == 0, "Clearing archive empties in-memory history")
+		Society.from_save_dict(saved_dict_dir)
+		_check(Society.chat_archive.chat_count(conv_key_a) == int(conv_a_saved["total_msgs"]), "Loading Society save dict restores full chat archive from disk/save")
+		ui_cs.call("close_all")
+		ui_cs.call("open_citizen", cid_a)
+		await get_tree().process_frame
+		var found_after_load: bool = false
+		for md_l in (dlg_wx.call("_current_session") as Array):
+			if str((md_l as Dictionary).get("text", "")) == "标记消息甲七七":
+				found_after_load = true
+		_check(found_after_load and (dlg_wx.get("_chat_list_v") as VBoxContainer).get_child_count() == (dlg_wx.call("_current_session") as Array).size(), "Reopening chat after save-load renders full persisted history bubbles (context preserved)")
+		# 关闭聊天时落盘钩子受 persist_enabled=false 保护（自检绝不写盘）
+		_check(Society.save_to_disk() == false or not Society.persist_enabled or not GameState.persist_enabled, "Chat persistence respects persist_enabled guard (no test writes to disk)")
+		ui_cs.call("close_all")
+		dlg_wx.set("_llm_chat_enabled", true)
+		await get_tree().process_frame
+
+		# 17f. 陌生人开场白不提出身、聊天复制与右键菜单/记录格式、输入框光标与选中样式
+		var npc_g: Node = _main.get_node("NPCs")
+		var stranger_n: int = 0
+		var stranger_leak: int = 0
+		for hg_it in (npc_g.get("_humans") as Array):
+			var hg: Dictionary = hg_it as Dictionary
+			if int(hg.get("met_count", 0)) == 0:
+				stranger_n += 1
+				var g_s: String = str(npc_g.call("_citizen_greeting", hg))
+				var orig_s: String = str((hg["bio"] as Dictionary).get("origin", ""))
+				if (orig_s != "" and g_s.contains(orig_s)) or g_s.contains("老家") or g_s.contains("出身"):
+					stranger_leak += 1
+		_check(stranger_n >= 10 and stranger_leak == 0, "First-meeting greetings do not recite hometown/origin to strangers (checked %d)" % stranger_n)
+
+		ui_cs.call("open_citizen", cid_a)
+		await get_tree().process_frame
+		var le_c: LineEdit = dlg_wx.get("_chat_input") as LineEdit
+		var caret_c: Color = le_c.get_theme_color("caret_color")
+		var sel_c: Color = le_c.get_theme_color("selection_color")
+		var sb_c: StyleBox = le_c.get_theme_stylebox("normal")
+		_check(le_c.caret_blink and le_c.is_inside_tree() and caret_c.b > caret_c.r + 0.3 and sel_c.a < 0.6 and le_c.get_theme_constant("caret_width") >= 2 and sb_c.get_margin(SIDE_TOP) <= 8.0 and le_c.context_menu_enabled and le_c.shortcut_keys_enabled, "Chat input has visible caret color/width, soft selection highlight and clean margins")
+
+		dlg_wx.call("_copy_text_to_clipboard", "自测复制内容123", le_c)
+		var cm: PopupMenu = dlg_wx.call("_ensure_copy_menu")
+		var found_my_line: bool = false
+		var found_npc_line: bool = false
+		dlg_wx.call("_append_chat_msg", "me", "我方测试原句456")
+		dlg_wx.call("_append_chat_msg", "npc", "对方回复测试789")
+		var tr_no_sys: String = dlg_wx.call("_format_chat_transcript", false)
+		for tr_line in tr_no_sys.split("\n"):
+			if tr_line.contains("我：") and tr_line.contains("我方测试原句456"):
+				found_my_line = true
+			if tr_line.contains("对方回复测试789"):
+				found_npc_line = true
+		_check(cm.get_item_count() == 3 and found_my_line and found_npc_line and not tr_no_sys.contains("你们现在可以开始聊天了"), "Copy menu items and clean transcript formatting work (pure dialogue excludes sys notices)")
+		var has_copy_meta: bool = false
+		for r_cp in (dlg_wx.get("_chat_list_v") as VBoxContainer).get_children():
+			for sub_cp in (r_cp as Node).get_children():
+				if sub_cp is Panel and (sub_cp as Panel).has_meta("copy_text"):
+					has_copy_meta = true
+		_check(has_copy_meta, "Bubbles carry original unwrapped copy_text for clean clipboard copy")
+		ui_cs.call("close_all")
+		await get_tree().process_frame
+
 	# 18. 市民年龄与人生转折一致性、性别代词正确（回归：27 岁讲 31/33 岁往事、女性用「他」）
 	var npc_sys_a: Node = _main.get_node("NPCs")
 	var female_checked: int = 0
