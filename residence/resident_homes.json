@@ -1,0 +1,329 @@
+{
+  "version": 1,
+  "comment": "62 位角色住所分配数据表：具名按圣经门牌显式指定（共享 unit_id 表示同一家庭户同住），市民按传记居住/行旅特征分配 res_class，由 ResidenceWorld 打包到具体楼栋单元。",
+  "named": {
+    "eg_li": {
+      "unit_id": "six_101",
+      "floor": 1,
+      "code": "101"
+    },
+    "eg_zhao": {
+      "unit_id": "six_102",
+      "floor": 1,
+      "code": "102"
+    },
+    "eg_chen": {
+      "unit_id": "six_201",
+      "floor": 2,
+      "code": "201"
+    },
+    "eg_liu": {
+      "unit_id": "six_301",
+      "floor": 3,
+      "code": "301"
+    },
+    "eg_wang": {
+      "unit_id": "six_401",
+      "floor": 4,
+      "code": "401"
+    },
+    "eg_sun": {
+      "unit_id": "six_402",
+      "floor": 4,
+      "code": "402"
+    },
+    "eg_zhang": {
+      "unit_id": "six_501",
+      "floor": 5,
+      "code": "501"
+    },
+    "eg_zhou": {
+      "unit_id": "six_601",
+      "floor": 6,
+      "code": "601"
+    },
+    "al_lan": {
+      "unit_id": "tailor_house",
+      "floor": 2,
+      "code": "后宅"
+    },
+    "al_father": {
+      "unit_id": "tailor_house",
+      "floor": 2,
+      "code": "后宅"
+    },
+    "nm_zhou": {
+      "unit_id": "alley_301",
+      "floor": 3,
+      "code": "301"
+    },
+    "nm_zhang": {
+      "unit_id": "houxiang_1",
+      "floor": 1,
+      "code": "1号"
+    },
+    "nm_chair": {
+      "unit_id": "shanghui_302",
+      "floor": 3,
+      "code": "302"
+    },
+    "nm_officer": {
+      "unit_id": "dorm_202",
+      "floor": 2,
+      "code": "202"
+    }
+  },
+  "citizens": {
+    "0": {
+      "res_class": "shop_house",
+      "origin_hint": "晋中做醋的老街坊",
+      "bio_name": "王秀兰"
+    },
+    "1": {
+      "res_class": "shop_house",
+      "origin_hint": "闽南做茶叶的山村",
+      "bio_name": "李建国"
+    },
+    "2": {
+      "res_class": "shop_house",
+      "origin_hint": "西北绿洲小县城",
+      "bio_name": "张桂英"
+    },
+    "3": {
+      "res_class": "shop_house",
+      "origin_hint": "滇西茶马古道边的镇子",
+      "bio_name": "刘志强"
+    },
+    "4": {
+      "res_class": "shop_house",
+      "origin_hint": "赣南脐橙山乡",
+      "bio_name": "陈淑芬"
+    },
+    "5": {
+      "res_class": "courtyard",
+      "origin_hint": "黔南布依族村寨",
+      "bio_name": "杨德旺"
+    },
+    "6": {
+      "res_class": "courtyard",
+      "origin_hint": "皖南徽派老宅聚落",
+      "bio_name": "黄小梅"
+    },
+    "7": {
+      "res_class": "courtyard",
+      "origin_hint": "川北山坳里的赶场镇",
+      "bio_name": "赵明远"
+    },
+    "8": {
+      "res_class": "shop_house",
+      "origin_hint": "鲁西南木作之乡",
+      "bio_name": "周春华"
+    },
+    "9": {
+      "res_class": "shop_house",
+      "origin_hint": "滇西茶马古道边的镇子",
+      "bio_name": "吴守诚"
+    },
+    "10": {
+      "res_class": "shop_house",
+      "origin_hint": "沂蒙山区的果乡",
+      "bio_name": "徐玉珍"
+    },
+    "11": {
+      "res_class": "shop_house",
+      "origin_hint": "皖南徽派老宅聚落",
+      "bio_name": "孙海生"
+    },
+    "12": {
+      "res_class": "shop_house",
+      "origin_hint": "苏南纺织村",
+      "bio_name": "胡慧敏"
+    },
+    "13": {
+      "res_class": "courtyard",
+      "origin_hint": "赣南脐橙山乡",
+      "bio_name": "朱大年"
+    },
+    "14": {
+      "res_class": "courtyard",
+      "origin_hint": "湖广水网密布的圩镇",
+      "bio_name": "高素娥"
+    },
+    "15": {
+      "res_class": "courtyard",
+      "origin_hint": "湘赣边界做竹器的小镇",
+      "bio_name": "林文彬"
+    },
+    "16": {
+      "res_class": "courtyard",
+      "origin_hint": "湘赣边界做竹器的小镇",
+      "bio_name": "何雅琴"
+    },
+    "17": {
+      "res_class": "apartment",
+      "origin_hint": "闽南做茶叶的山村",
+      "bio_name": "郭铁柱"
+    },
+    "18": {
+      "res_class": "courtyard",
+      "origin_hint": "中原种粮大县的小村庄",
+      "bio_name": "马招娣"
+    },
+    "19": {
+      "res_class": "apartment",
+      "origin_hint": "黔南布依族村寨",
+      "bio_name": "罗春林"
+    },
+    "20": {
+      "res_class": "inn",
+      "origin_hint": "赣南脐橙山乡",
+      "bio_name": "梁巧云"
+    },
+    "21": {
+      "res_class": "apartment",
+      "origin_hint": "关中平原的古县城",
+      "bio_name": "宋满仓"
+    },
+    "22": {
+      "res_class": "inn",
+      "origin_hint": "湖广水网密布的圩镇",
+      "bio_name": "郑金凤"
+    },
+    "23": {
+      "res_class": "apartment",
+      "origin_hint": "松花江畔的林场小镇",
+      "bio_name": "谢继业"
+    },
+    "24": {
+      "res_class": "courtyard",
+      "origin_hint": "中原种粮大县的小村庄",
+      "bio_name": "王静姝"
+    },
+    "25": {
+      "res_class": "apartment",
+      "origin_hint": "皖南徽派老宅聚落",
+      "bio_name": "李世安"
+    },
+    "26": {
+      "res_class": "courtyard",
+      "origin_hint": "沿海侨乡的骑楼街",
+      "bio_name": "张婉清"
+    },
+    "27": {
+      "res_class": "apartment",
+      "origin_hint": "邻县河畔的渔村",
+      "bio_name": "刘长贵"
+    },
+    "28": {
+      "res_class": "courtyard",
+      "origin_hint": "西北绿洲小县城",
+      "bio_name": "陈若兰"
+    },
+    "29": {
+      "res_class": "apartment",
+      "origin_hint": "西北绿洲小县城",
+      "bio_name": "杨瑞丰"
+    },
+    "30": {
+      "res_class": "courtyard",
+      "origin_hint": "湖广水网密布的圩镇",
+      "bio_name": "黄思瑶"
+    },
+    "31": {
+      "res_class": "apartment",
+      "origin_hint": "苏南纺织村",
+      "bio_name": "赵景行"
+    },
+    "32": {
+      "res_class": "inn",
+      "origin_hint": "江南水乡的古镇老街",
+      "bio_name": "周望舒"
+    },
+    "33": {
+      "res_class": "apartment",
+      "origin_hint": "松花江畔的林场小镇",
+      "bio_name": "吴天佑"
+    },
+    "34": {
+      "res_class": "courtyard",
+      "origin_hint": "沂蒙山区的果乡",
+      "bio_name": "徐知夏"
+    },
+    "35": {
+      "res_class": "apartment",
+      "origin_hint": "胶东半岛的渔港镇",
+      "bio_name": "孙承业"
+    },
+    "36": {
+      "res_class": "courtyard",
+      "origin_hint": "湘赣边界做竹器的小镇",
+      "bio_name": "胡听雨"
+    },
+    "37": {
+      "res_class": "inn",
+      "origin_hint": "邻县河畔的渔村",
+      "bio_name": "朱启明"
+    },
+    "38": {
+      "res_class": "inn",
+      "origin_hint": "赣南脐橙山乡",
+      "bio_name": "高书瑶"
+    },
+    "39": {
+      "res_class": "apartment",
+      "origin_hint": "松花江畔的林场小镇",
+      "bio_name": "林鹤年"
+    },
+    "40": {
+      "res_class": "courtyard",
+      "origin_hint": "皖南徽派老宅聚落",
+      "bio_name": "何锦瑟"
+    },
+    "41": {
+      "res_class": "inn",
+      "origin_hint": "川北山坳里的赶场镇",
+      "bio_name": "郭少峰"
+    },
+    "42": {
+      "res_class": "courtyard",
+      "origin_hint": "浙南山区种香菇的村子",
+      "bio_name": "马青禾"
+    },
+    "43": {
+      "res_class": "apartment",
+      "origin_hint": "鄂西清江边的集镇",
+      "bio_name": "罗远舟"
+    },
+    "44": {
+      "res_class": "courtyard",
+      "origin_hint": "山城一步一坎的石板巷",
+      "bio_name": "梁南絮"
+    },
+    "45": {
+      "res_class": "apartment",
+      "origin_hint": "闽南做茶叶的山村",
+      "bio_name": "宋立群"
+    },
+    "46": {
+      "res_class": "inn",
+      "origin_hint": "沿海侨乡的骑楼街",
+      "bio_name": "郑令仪"
+    },
+    "47": {
+      "res_class": "apartment",
+      "origin_hint": "沂蒙山区的果乡",
+      "bio_name": "谢兴邦"
+    }
+  },
+  "meta": {
+    "inn_citizens": 1,
+    "courtyard_citizens": 26,
+    "apartment_citizens": 5,
+    "class_counts": {
+      "shop_house": 10,
+      "courtyard": 17,
+      "apartment": 14,
+      "inn": 7
+    }
+  }
+}

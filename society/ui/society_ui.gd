@@ -278,6 +278,20 @@ func open_citizen_bio(index: int) -> void:
 	open_citizen(index, true)
 
 
+func open_residence_visit(building_id: String) -> void:
+	_notebook.visible = false
+	if _dialog != null and _dialog.has_method("open_residence_visit"):
+		_dialog.call("open_residence_visit", building_id)
+	_sync_modal()
+
+
+func open_group_chat(group_id: String, opener_name: String = "", auto_discuss_text: String = "") -> void:
+	_notebook.visible = false
+	if _dialog != null and _dialog.has_method("open_group_chat"):
+		_dialog.call("open_group_chat", group_id, opener_name, auto_discuss_text)
+	_sync_modal()
+
+
 func open_chat_directory() -> void:
 	_notebook.visible = false
 	if _dialog != null:

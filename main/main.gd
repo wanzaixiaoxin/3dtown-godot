@@ -21,6 +21,13 @@ func _ready() -> void:
 			bb.name = "BasketballCourt"
 			add_child(bb)
 
+	# 挂载住所注册与六号楼 3D 楼栋（必须在 SocietyBridge 之前，桥接直接读取真实六号楼门/电梯锚点）
+	if get_node_or_null("ResidenceWorld") == null and ResourceLoader.exists("res://residence/residence_world.gd"):
+		var rw_scr: Script = load("res://residence/residence_world.gd") as Script
+		var rw: Node3D = rw_scr.new() as Node3D
+		rw.name = "ResidenceWorld"
+		add_child(rw)
+
 	# 挂载四层人物/治理与社会沉浸主干 3D 桥接（观察室打开时桥接自动隐藏不干扰舞台）
 	if get_node_or_null("SocietyBridge") == null and ResourceLoader.exists("res://society/bridge/society_bridge.gd"):
 		var sb_scr: Script = load("res://society/bridge/society_bridge.gd") as Script

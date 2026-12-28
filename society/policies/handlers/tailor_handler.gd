@@ -67,18 +67,41 @@ func daily_tick(day: int, hub) -> void:
 
 
 
+func _tg(hub, arr: Array) -> String:
+	if arr.is_empty():
+		return ""
+	var gv: int = int(hub.get_meta("greet_variant", 0))
+	return str(arr[posmod(gv, arr.size())])
+
+
 func npc_line(actor_id: String, hub) -> String:
 	match actor_id:
 		"al_lan":
 			if bool(hub.flags.get("tl_shop_reborn", false)):
-				return "（抱着新做的盘扣手拎包跑过来）你看！这个包用的是店里最老的那卷苏杭绸！爸昨天还主动问我下个季度想做什么新样子呢。"
+				return _tg(hub, [
+					"你看你看！新做的这个包用的是店里最老的那卷苏杭绸，爸昨天还夸好看呢！",
+					"最近来问包的年轻姑娘可多了，我爸现在天天追着我画新样子，你说稀奇不？",
+				])
 			if bool(hub.actors["al_lan"]["arc_finished"]) and str(hub.actors["al_lan"]["arc_stage"]) == "" and not hub.actors["al_lan"]["arc_flags"].get("path_school", false) and not hub.actors["al_lan"]["arc_flags"].get("supported_dream", false):
-				return "店里的活儿我都会做了，主任你放心吧……这样也挺好的，挺好的。"
+				return "店里的活儿我都拿得下，爸也挺省心……就、就是有时候不知道还能干啥。挺好的。"
 			if bool(hub.flags.get("talked_al_lan", false)):
-				return "速写本我带来了……可我一想到我爸那脾气，腿肚子就有点转筋。你说，我真能去试一次吗？"
-			return "欢迎光临！想扯点什么布？……（她手上忙着裁布，目光却悄悄瞟向柜台下压着的一本厚本子）"
+				return _tg(hub, [
+					"速写本我带来了……可我一想到我爸那脾气，腿肚子就有点转筋。你说我真能去试吗？",
+					"哎，你来了。我又偷偷画了两张，你帮我瞅瞅，是不是还没老法子好看？",
+				])
+			return _tg(hub, [
+				"你来啦！想扯布还是随便看看？……（手上裁着布，柜台下还压着半本没画完的速写）",
+				"先自己看看布啊，花色都在架子上。我就这点零碎活儿，马上裁完这刀。",
+			])
 		"al_father":
 			if bool(hub.flags.get("tl_shop_reborn", false)):
-				return "（摸着新做的样包，嘴硬心软）这丫头手是巧，就是以前藏着不说……现在好了，老铺子有她的新花样，也算是后继有人喽！"
-			return "老手艺不能丢！我爹当年把这块招牌传给我，我就要守它一辈子。阿岚她懂什么……店里的生意好得很，不用外人操心。"
+				return _tg(hub, [
+					"这丫头手是巧，以前净藏着掖着……现在好了，铺子里有她的新花样，我也省心喽。",
+					"别看那包样式新，针脚还是我手把手教的！老底子加新花样，够使。",
+				])
+			return _tg(hub, [
+				"扯布吗？这几卷都是实诚料子，不糊弄人。……阿岚？那丫头又跑后院去了。",
+				"铺子传到我手上三十来年了，一针一线糊弄不得。来，慢慢挑。",
+				"哟，今天得空过来转转？我这儿生意稳当着呢，不用替我瞎操心。",
+			])
 	return ""

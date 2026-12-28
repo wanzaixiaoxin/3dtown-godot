@@ -17,6 +17,9 @@ var ui_layer: Node = null
 var _rigs: Dictionary = {}
 var _prop_cache_key: String = ""
 var _anchors: Dictionary = {}
+var _named_indoors: Dictionary = {}
+var _door_guest_active: Dictionary = {}
+var _door_guest_origin: Dictionary = {}
 var _prev_cam: Camera3D = null
 var _font: Font = null
 
@@ -141,6 +144,17 @@ func _compute_anchors() -> void:
 		_anchors["six_front_dir"] = Vector2(1.0, 0.0)
 		_anchors["meeting_center"] = _find_meeting_spot(Vector3(-8.0, Config.GROUND_Y, -24.0))
 
+	# 若住所世界已建好真实六号楼，则直接用该楼的单元门与门前电梯位
+	var rw_anchor: Node = get_parent().get_node_or_null("ResidenceWorld")
+	if rw_anchor != null and rw_anchor.has_method("six_anchor_spec"):
+		var s6: Dictionary = rw_anchor.call("six_anchor_spec") as Dictionary
+		_anchors["six_elevator_pos"] = s6["elevator"] as Vector3
+		_anchors["six_door_pos"] = s6["door"] as Vector3
+		_anchors["six_front_dir"] = s6["front_dir"] as Vector2
+		var el6: Vector3 = _anchors["six_elevator_pos"] as Vector3
+		var fd6: Vector2 = _anchors["six_front_dir"] as Vector2
+		_anchors["meeting_center"] = _find_meeting_spot(el6 + Vector3(fd6.x, 0.0, fd6.y) * 4.6)
+
 	# 2. 布庄位置：挑真实业态为“布”的店
 	var tailor_s: Dictionary = {}
 	for sh in shops:
@@ -235,8 +249,38 @@ func _pick_person_spot(want: Vector3, min_sep_other: float = 1.3) -> Vector3:
 	return Vector3(want.x, Config.GROUND_Y, want.z)
 
 
+func set_named_door_guest(aid: String, active: bool, door_w: Vector3 = Vector3.ZERO) -> void:
+	if not _rigs.has(aid):
+		return
+	if active:
+		var r: Node3D = _rigs[aid]
+		if not _door_guest_origin.has(aid):
+			_door_guest_origin[aid] = r.get("home_pos") as Vector3
+		_door_guest_active[aid] = door_w
+		_named_indoors[aid] = false
+		r.global_position = door_w
+		r.visible = true
+	else:
+		_door_guest_active.erase(aid)
+
+
+func clear_all_named_door_guests() -> void:
+	for aid_k in _door_guest_origin.keys():
+		if _rigs.has(str(aid_k)):
+			(_rigs[str(aid_k)] as Node3D).set("home_pos", _door_guest_origin[aid_k] as Vector3)
+	_door_guest_origin.clear()
+	_door_guest_active.clear()
+
+
+func named_is_indoors(aid: String) -> bool:
+	return bool(_named_indoors.get(aid, false))
+
+
 func _home_for_actor(actor_id: String) -> Vector3:
 	if actor_id.begins_with("eg_"):
+		var rw_spot: Node = get_parent().get_node_or_null("ResidenceWorld")
+		if rw_spot != null and rw_spot.has_method("named_day_spot"):
+			return rw_spot.call("named_day_spot", actor_id) as Vector3
 		var base: Vector3 = _anchors.get("six_door_pos", Vector3(-14, 0, -30))
 		var idx_map: Dictionary = {"eg_zhang": 0, "eg_li": 1, "eg_zhao": 2, "eg_zhou": 3, "eg_chen": 4, "eg_wang": 5, "eg_liu": 6, "eg_sun": 7}
 		var idx_i: int = int(idx_map.get(actor_id, 0))
@@ -708,14 +752,46 @@ func _process(delta: float) -> void:
 			continue
 		var a: Dictionary = Society.actors[aid]
 		var hp_target: Vector3 = r_home_target(str(aid))
-		if not in_meet:
-			var cur_h: Vector3 = rig.get("home_pos") as Vector3
-			if cur_h.distance_to(hp_target) > 0.5:
-				rig.set("home_pos", hp_target)
-		# 3D 头顶 Label 已改由 2D 投影名牌绘制
+		var aid_s: String = str(aid)
+		var was_ind: bool = bool(_named_indoors.get(aid_s, false))
+		var guest_on: bool = _door_guest_active.has(aid_s)
+		var rw_n: Node = get_parent().get_node_or_null("ResidenceWorld")
+		var want_home: bool = false
+		if not in_meet and not guest_on and rw_n != null and rw_n.has_method("should_named_be_home"):
+			want_home = bool(rw_n.call("should_named_be_home", aid_s))
+		if in_meet and was_ind:
+			rig.global_position = rig.get("seat_pos") as Vector3
+		_named_indoors[aid_s] = want_home
 		var mood_s: String = "%s · %s" % [str(a["name"]), CharacterMood.mood_tag(a)]
 		if a["id"] == "eg_zhang" and bool((a["custom_tags"] as Dictionary).get("downstairs", false)) and str((Society.scenario_states.get("elevator_6", {}) as Dictionary).get("stage", "")) == "installed":
 			mood_s = str(a["name"]) + " · 下楼晒太阳了"
+		if want_home:
+			if rw_n != null:
+				var uw: Dictionary = rw_n.call("unit_for_person", "act:" + aid_s) as Dictionary
+				if not uw.is_empty():
+					rig.global_position = uw["indoor_pos"] as Vector3
+			rig.set("indoors_hidden", true)
+			rig.call("tick_rig", delta, p_pos, false, false, mood_s, false, Society.sim_paused)
+			continue
+		rig.set("indoors_hidden", false)
+		if guest_on:
+			var gp: Vector3 = _door_guest_active[aid_s] as Vector3
+			if not _door_guest_origin.has(aid_s):
+				_door_guest_origin[aid_s] = rig.get("home_pos") as Vector3
+			rig.global_position = gp
+			rig.set("home_pos", gp)
+		elif was_ind:
+			if rw_n != null:
+				var uo: Dictionary = rw_n.call("unit_for_person", "act:" + aid_s) as Dictionary
+				if not uo.is_empty():
+					var udo: Vector2 = uo["door_pos"] as Vector2
+					rig.global_position = Vector3(udo.x, Config.GROUND_Y, udo.y)
+			if not in_meet:
+				rig.set("home_pos", hp_target)
+		elif not in_meet and not guest_on:
+			var cur_h: Vector3 = rig.get("home_pos") as Vector3
+			if cur_h.distance_to(hp_target) > 0.5:
+				rig.set("home_pos", hp_target)
 		rig.call("tick_rig", delta, p_pos, fp_mode and not in_meet, in_meet, mood_s, bool(a.get("present", true)), Society.sim_paused)
 
 	if in_meet:
@@ -766,9 +842,10 @@ func _on_state_changed() -> void:
 
 
 func named_avatar_count() -> int:
+	# 持久存在的具名街坊实体数（在家屋内或在外街面都计入；是否在场由 present 字段控制）
 	var c: int = 0
 	for k in _rigs.keys():
-		if (_rigs[k] as Node3D).visible:
+		if Society.actors.has(k) and bool((Society.actors[k] as Dictionary).get("present", true)):
 			c += 1
 	return c
 
@@ -794,6 +871,8 @@ func nearest_actor_interaction(player_pos: Vector3, max_dist: float = 2.8) -> Di
 		if not Society.actors.has(aid) or not bool((Society.actors[aid] as Dictionary).get("present", true)):
 			continue
 		var r: Node3D = _rigs[aid]
+		if r.get("indoors_hidden") == true or bool(_named_indoors.get(str(aid), false)):
+			continue
 		var d: float = p2.distance_to(Vector2(r.global_position.x, r.global_position.z))
 		if d < best_d:
 			best_d = d

@@ -47,6 +47,7 @@ func execute(action_id: String, ctx: Dictionary) -> Dictionary:
 			])
 			return {"ok": true, "text": "隔音采光报告完成：王医生转为倾向支持；赵姨只听纸面报告仍半信半疑。"}
 		"eg_share_tune":
+			hub.apply_flag("eg_share_tuned", true)
 			Effects.apply_effects(hub, [
 				{"type": "stance", "actor": "eg_chen", "value": 20.0, "approach": "interest"},
 				{"type": "stance", "actor": "eg_sun", "value": 12.0, "approach": "interest"},
@@ -54,6 +55,7 @@ func execute(action_id: String, ctx: Dictionary) -> Dictionary:
 			])
 			return {"ok": true, "text": "重新优化楼层分摊系数：低层出得更少、中低层压力减轻，几户摇摆家庭态度松动。"}
 		"eg_legal_notice":
+			hub.apply_flag("eg_legal_posted", true)
 			Effects.apply_effects(hub, [
 				{"type": "stance", "actor": "eg_liu", "value": 16.0, "approach": "rule"},
 				{"type": "stance", "actor": "eg_wang", "value": 10.0, "approach": "rule"},
@@ -328,33 +330,118 @@ func promise_templates(actor_id: String, hub) -> Array:
 
 
 
+func _g(hub, arr: Array) -> String:
+	if arr.is_empty():
+		return ""
+	var gv: int = int(hub.get_meta("greet_variant", 0))
+	return str(arr[posmod(gv, arr.size())])
+
+
 func npc_line(actor_id: String, hub) -> String:
 	var st: Dictionary = _st(hub)
 	var stage_s: String = str(st.get("stage", "proposal"))
 	match actor_id:
 		"eg_zhang":
-			if stage_s == "installed":
-				return "（拉住你的手腕笑）我今天自己又坐电梯下去晒了一回太阳！暖暖和和的风吹在脸上……主任，谢谢你说话算数。"
-			if stage_s == "stalled":
-				return "（望着窗户外围起来的基坑，声音低下去）门口那个坑还在那儿……唉，没事，你们年轻人忙，我不催，我就是怕这辈子等不到了。"
+			if stage_s == "installed" or bool(hub.flags.get("elevator_installed", false)):
+				return _g(hub, [
+					"今儿个我没让人扶，自己按个钮就下楼喽！在梧桐树下坐着吹吹风，真舒坦。",
+					"电梯我天天坐，昨儿又下去晒了半天太阳。还是你说话算数。",
+				])
+			if stage_s == "stalled" or bool(hub.flags.get("eg_stage_stalled", false)):
+				return _g(hub, [
+					"门口那坑围了好些天了……唉，没事，我不催，就是心里老惦记着。",
+					"后来又停工了？哎，你们办事也难。我就是怕我这把老骨头等不起喽。",
+				])
 			if stage_s == "construction":
-				return "（眼睛亮亮的，扒着窗户看脚手架）今天工人都来了！听说明天还要往上搭一层？我能下楼看看不……哦不，等好了再看。"
-			return "半年没下楼摸摸树叶子了。主任，我这把老骨头还能等到电梯装好的那天不？"
+				return _g(hub, [
+					"外头那架子一天一个样儿，我扒窗户看了好几回。你说啥时候能坐上头一回？",
+					"听见楼下叮叮当当我就高兴。工人师傅们歇晌的时候你替我喊他们喝口水。",
+				])
+			var z_trust: float = float((hub.actors["eg_zhang"] as Dictionary).get("trust", 30.0))
+			if z_trust >= 45.0:
+				return _g(hub, [
+					"哎，是你呀！今儿太阳可好了，快跟我说说外头的新鲜事。",
+					"我正剥豆子呢，你来了我就不剥了，陪你聊会儿。",
+				])
+			return _g(hub, [
+				"哎，主任来了。外头风大不大？我这屋里闷了一天了。",
+				"我正泡了杯茶慢慢喝呢，你坐，咱俩说说话。",
+				"半年没下楼踩踩地气了……你说我这腿，还有机会自己走下去不？",
+			])
 		"eg_li":
+			var li_a: Dictionary = hub.actors.get("eg_li", {}) as Dictionary
+			var li_trust: float = float(li_a.get("trust", 18.0))
+			var li_stance: float = float(li_a.get("stance", -62.0))
 			if bool(hub.flags.get("elevator_installed", false)):
-				return "电梯装了也就装了，上下是方便点……不过你家费用可别再到我家头上摊。"
-			for s in ((hub.actors["eg_li"] as Dictionary)["secrets"] as Array):
-				if bool((s as Dictionary)["revealed"]):
-					return "（看见你走过来，神色不太自然）……上次跟你说的那些私房话，你没跟外头人讲吧？我这人就认个面子。"
-			return "采光、噪音、房价，哪样不是我们一楼吃亏？光靠嘴上说顾全大局，我这日子可不好过。"
+				return _g(hub, [
+					"电梯装了也就装了，前两天我上去坐了一回，快是快。往后费用别摊到一楼就行。",
+					"装都装了，还能拆了不成？反正我用的少，物业可别说以后也得找我加钱。",
+				])
+			for s in (li_a.get("secrets", []) as Array):
+				if bool((s as Dictionary).get("revealed", false)):
+					return _g(hub, [
+						"（把你拉到一边，声音压低）上回跟你说的那几句私房话，你没跟外头人学吧？我这人就认个面子。",
+						"那事儿你可得替我兜着点。当着满楼人的面，我还得绷着点儿。",
+					])
+			if li_trust >= 45.0 or li_stance >= 18.0:
+				return _g(hub, [
+					"哎，来了。说句掏心窝子的，你办事还算实诚，这事儿我也不是死咬着不松口。",
+					"正想找你唠两句呢。咱楼的事好商量，只要你别拿我当外人糊弄。",
+				])
+			if bool(hub.flags.get("eg_share_tuned", false)) and li_trust >= 26.0:
+				return _g(hub, [
+					"听说分摊那块儿你们调过了？这还像句实话，回头把咋算的说给我听听。",
+					"低层少出点儿这个理儿我认。你要早这么办事，咱也不至于呛着来。",
+				])
+			if bool(hub.flags.get("eg_subsidy_secured", false)) and li_stance > -40.0:
+				return _g(hub, [
+					"区里那补贴真能下来？那能省不少钱呢，你这趟腿脚没白跑。",
+					"补贴要落实了是大好事。我就怕上头雷声大雨点小，最后还得咱自己掏。",
+				])
+			return _g(hub, [
+				"哟，主任。又为电梯的事儿来的吧？先说好，我这人嘴直，你别嫌难听。",
+				"来了？坐会儿，我这儿没好茶，凉白开管够。今儿又想说啥？",
+				"刚我还跟老赵头下棋呢，一局没下完呢。你是有啥急事找我？",
+				"我不是不通情理，可我家窗户前头啥光景，总得让我心里有个数吧。",
+			])
 		"eg_zhao":
 			if bool((hub.actors["eg_zhao"] as Dictionary).get("open_concern_fixed", false)):
-				return "隔壁那电梯我去试过了，关上门是真听不见什么动静！只要按这个标准装，我赵姨不拦着。"
-			return "主任，我不是故意刁难人。我就是睡觉轻，一听那机器嗡嗡响心里就发慌。能让我亲耳听一回真的吗？"
+				return _g(hub, [
+					"隔壁那电梯我去试过了，关上门真听不见啥动静！按这个标准弄，我不拦。",
+					"哟，你这耳朵比我灵，挑的那家电梯还真不吵。我这心算是放下一大半了。",
+				])
+			return _g(hub, [
+				"哎，主任。不是我爱较真，我这觉轻得很，一点嗡嗡声就睡不着。",
+				"来坐坐？我正纳鞋底呢。那电梯要是夜里老响，我这日子可咋熬。",
+			])
 		"eg_zhou":
 			if bool(hub.flags.get("eg_shed_cleared", false)):
-				return "铁棚的事多亏你帮我出了主意，这回报建、审查我心里一点不怵了，电梯赶紧装！"
-			return "我是真想装电梯啊！六楼天天爬得腿肚子转筋……只是审批真要来量，我房顶上那个棚子……（他慌忙刹住话头，低头喝水）"
+				return _g(hub, [
+					"铁棚那事多亏你帮忙，现在报建审查我一点不带怵的，赶紧装！",
+					"棚子清干净了，我心里这块石头总算落地。这电梯咱可得支持到底。",
+				])
+			return _g(hub, [
+				"六楼天天爬得我腿肚子转筋，真想快点装上……就是那审查别卡太死就行。",
+				"来了？快请坐。你说装电梯这事儿，手续到底麻不麻烦啊？",
+			])
+		"eg_chen":
+			return _g(hub, [
+				"主任来了？我正给孩子检查作业呢。加梯那事……要是别让我们掏太多就行。",
+				"哟，稀客。你说咱二楼到底划算不划算？我媳妇总问我。",
+			])
+		"eg_wang":
+			return _g(hub, [
+				"刚下门诊回来，衣服还没换。采光噪音有专业测算数据吗？咱拿数据说话。",
+				"来啦。先说好，我个人支持老人下楼方便，但安全性评估不能省。",
+			])
 		"eg_liu":
-			return "老话讲远亲不如近邻。加梯是善举，可善政也得讲公道——楼上方便了，可不能叫一楼受委屈。你先把这个理儿摆平。"
+			return _g(hub, [
+				"来了，喝茶不？我这儿有今年的新茶。楼上楼下都是几十年的老邻居了。",
+				"电梯是好东西，就看你手心手背怎么摆平。别寒了任何一户的心。",
+			])
+		"eg_sun":
+			return _g(hub, [
+				"正算账呢。我就想知道，往后每个月电费维保，我家到底要掏多少？",
+				"主任你来啦。咱明人不说暗话，钱花在明处我都配合，糊里糊涂可不行。",
+			])
 	return ""

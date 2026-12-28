@@ -177,6 +177,15 @@ func find_best_interaction() -> Dictionary:
 					best_score = sc_b
 					best = {"kind": "basketball", "dist": dc_b}
 
+	# 单元门/住宅院门敲门拜访：只在没有任何优先交互时触发，绝不抢占既有商店/长椅/篮球/具名角色交互
+	if best_score < 0.0:
+		var rw_node: Node = get_parent().get_node_or_null("ResidenceWorld")
+		if rw_node != null and rw_node.has_method("get_nearby_entrance"):
+			var ed: Dictionary = rw_node.call("get_nearby_entrance", pos, 2.45) as Dictionary
+			if not ed.is_empty():
+				var dd: float = float(ed.get("dist", 1.0))
+				best_score = 14.0 - dd * 1.2
+				best = {"kind": "residence_door", "building_id": str(ed.get("building_id", "")), "label": str(ed.get("label", "住宅")), "dist": dd}
 	# 街头普通市民偶遇深聊：仅在长椅/店铺/池塘/动物/具名街坊都不在候选范围时触发，绝不抢占既有交互
 	if best_score < 0.0 and _npcs != null and _npcs.has_method("get_nearest_ambient_citizen"):
 		var near_c: Dictionary = _npcs.get_nearest_ambient_citizen(pos, 2.1)
@@ -223,6 +232,8 @@ func _scan_best() -> void:
 		"society_actor":
 			var sn: String = str((Society.actors.get(str(_best["actor_id"]), {}) as Dictionary).get("name", "街坊"))
 			GameState.set_interact_prompt("按 E 与「%s」深聊（倾听/隐情/承诺）" % sn)
+		"residence_door":
+			GameState.set_interact_prompt("按 E 敲门拜访 · %s（查看住户与是否在家）" % str(_best.get("label", "住宅")))
 		"ambient_citizen":
 			GameState.set_interact_prompt("按 E 与市民「%s」聊聊（小传与人生故事）" % str(_best.get("name", "")))
 		"basketball":
@@ -263,6 +274,15 @@ func try_interact() -> bool:
 			return true
 		"basketball":
 			return interact_basketball()
+		"residence_door":
+			var rw_id: String = str(_best.get("building_id", ""))
+			if _society_bridge == null:
+				_society_bridge = get_parent().get_node_or_null("SocietyBridge")
+			var ui_l: Node = _society_bridge.get("ui_layer") if _society_bridge != null else null
+			if ui_l != null and ui_l.has_method("open_residence_visit"):
+				ui_l.call("open_residence_visit", rw_id)
+				return true
+			return false
 	return false
 
 

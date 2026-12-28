@@ -16,6 +16,7 @@ var _suite_completed: bool = false
 func _ready() -> void:
 	# 在任何状态修改前读取设置文件快照，结束时确认测试零落盘污染
 	GameState.persist_enabled = false
+	Society.persist_enabled = false
 	GameState.settings_path = "user://_self_test_settings_tmp.json"
 	GameState.adaptive = false
 	Engine.max_fps = 0
@@ -272,6 +273,7 @@ func _run_suite() -> void:
 	if not test_h.is_empty():
 		GameState.set_view(GameState.ViewMode.FP)
 		test_h["pos"] = Vector2(_player.global_position.x + 0.6, _player.global_position.z + 2.0)
+		test_h["indoors"] = false
 		test_h["state"] = "sit"
 		test_h["state_t"] = 20.0
 		test_h["moving"] = false
@@ -1118,6 +1120,390 @@ func _run_suite() -> void:
 		dlg_r.set("_reader_font_size", orig_fs_r)
 		dlg_r.set("_page_cache_key", "")
 		ui_cs.call("close_all")
+		await get_tree().process_frame
+
+	# 住宅分配与登门拜访回归
+	GameState.persist_enabled = false
+	Society.persist_enabled = false
+	GameState.set_time("noon")
+	var _res_rw: Node = _main.get_node_or_null("ResidenceWorld")
+	_check(_res_rw != null, "ResidenceWorld node mounted in main scene")
+	if _res_rw != null:
+		var _res_reg: RefCounted = _res_rw.get("registry")
+		_check(_res_reg != null and (_res_reg.person_unit as Dictionary).size() == 62, "All 62 characters assigned a home unit (got %d)" % (_res_reg.person_unit.size() if _res_reg != null else -1))
+		var _res_u501: Dictionary = _res_rw.call("unit_for_person", "act:eg_zhang")
+		var _res_u301: Dictionary = _res_rw.call("unit_for_person", "act:nm_zhou")
+		_check(str(_res_u501.get("code", "")) == "501" and int(_res_u501.get("floor", 0)) == 5, "eg_zhang lives at six house 501 (5F)")
+		_check(str(_res_u301.get("code", "")) == "301" and int(_res_u301.get("floor", 0)) == 3, "nm_zhou lives at alley house 301 (3F)")
+		var _res_ul: Dictionary = _res_rw.call("unit_for_person", "act:al_lan")
+		var _res_uf: Dictionary = _res_rw.call("unit_for_person", "act:al_father")
+		_check(not _res_ul.is_empty() and str(_res_ul.get("id", "")) == str(_res_uf.get("id", "x")), "al_lan and al_father share family rear-home unit")
+		_check(str(_res_ul.get("code", "")).length() > 0 and str(_res_u501.get("id", "")) != str(_res_ul.get("id", "")), "Family unit distinct from six house units")
+
+		var _res_six_b: Dictionary = (_res_reg.buildings as Dictionary)["six"]
+		var _res_six_box: AABB = _res_rw.get("six_box")
+		var _res_door_ok: bool = true
+		var _res_indoor_ok: bool = true
+		for _bid_v in (_res_reg.buildings as Dictionary).keys():
+			var _b: Dictionary = (_res_reg.buildings as Dictionary)[str(_bid_v)]
+			if str(_bid_v) == "six" or (_b.get("unit_ids", []) as Array).is_empty():
+				continue
+			var _wp: Vector2 = _b["wall_pos"]
+			var _dp: Vector2 = _b["door_pos"]
+			if _wp != Vector2.ZERO and _dp.distance_to(_wp) > 3.2:
+				_res_door_ok = false
+		for _uid_v in (_res_six_b["unit_ids"] as Array):
+			var _uu: Dictionary = (_res_reg.units as Dictionary)[str(_uid_v)]
+			var _ip: Vector3 = _uu["indoor_pos"]
+			var _ey: float = Config.GROUND_Y + float(int(_uu["floor"]) - 1) * 2.95 + 0.15
+			if absf(_ip.y - _ey) > 0.05 or _ip.x < _res_six_box.position.x or _ip.x > _res_six_box.position.x + _res_six_box.size.x or _ip.z < _res_six_box.position.z or _ip.z > _res_six_box.position.z + _res_six_box.size.z:
+				_res_indoor_ok = false
+		_check(_res_door_ok, "Non-six unit entrance doors stay on their building wall (<=3.2m)")
+		_check(_res_indoor_ok, "Six house indoor positions sit on true floor heights inside 3D building")
+
+		var _res_life_ok: bool = true
+		var _res_life_cnt: int = 0
+		var _res_cit_dp_far: Vector2 = Vector2.ZERO
+		var _res_cit_cid_far: int = -1
+		for _h_it in (_main.get_node("NPCs").get("_humans") as Array):
+			var _h: Dictionary = _h_it
+			if not _h.has("life"):
+				continue
+			var _lf: Dictionary = _h["life"]
+			var _uid_s: String = str(_lf.get("home_unit_id", ""))
+			if _uid_s == "" or not (_res_reg.units as Dictionary).has(_uid_s):
+				_res_life_ok = false
+				continue
+			_res_life_cnt += 1
+			var _ud: Vector2 = ((_res_reg.units as Dictionary)[_uid_s] as Dictionary)["door_pos"]
+			if (_lf["home_door"] as Vector2).distance_to(_ud) > 0.35 or (_lf.get("home_route_tail", []) as Array).size() < 2:
+				_res_life_ok = false
+			if absf(_ud.x) > 7.5 and _res_cit_cid_far < 0:
+				_res_cit_cid_far = int(_h["id"])
+				_res_cit_dp_far = _ud
+		_check(_res_life_ok and _res_life_cnt == 48, "All 48 citizens life home_door/route_tail match registry units (%d)" % _res_life_cnt)
+
+		# 非主街门口唤出不被钳回主街 ±6.15m
+		if _res_cit_cid_far >= 0:
+			_main.get_node("NPCs").call("summon_citizen_to_home_door", _res_cit_cid_far, _res_cit_dp_far)
+			var _found_h: Dictionary = {}
+			for _h2_it in (_main.get_node("NPCs").get("_humans") as Array):
+				var _h2: Dictionary = _h2_it
+				if int(_h2["id"]) == _res_cit_cid_far:
+					_found_h = _h2
+					break
+			_check(not _found_h.is_empty() and not bool(_found_h.get("indoors", false)) and (_found_h["pos"] as Vector2).distance_to(_res_cit_dp_far) < 2.5, "Summoned off-main-street resident stands at own doorstep (no main-street x clamp)")
+			_main.get_node("NPCs").call("clear_player_talk_hold")
+
+		var _res_npc: Node = _main.get_node("NPCs")
+		var _res_bridge: Node = _main.get_node("SocietyBridge")
+		_check(bool(_res_bridge.call("named_is_indoors", "eg_zhang")), "eg_zhang indoors at 5F home before elevator installed (noon)")
+		_check(_res_bridge.call("named_avatar_count") >= 14, "named_avatar_count stays >=14 while residents indoors")
+
+		# 夜间进屋无 10 人硬上限，白天起床出门
+		_res_npc.set_process(false)
+		GameState.set_time("night")
+		var _res_max_home_indoors: int = 0
+		for _s in range(4500):
+			_res_npc._process(0.1)
+			if _s % 25 == 0:
+				var _cnt_hi: int = 0
+				for _h3_it in (_res_npc.get("_humans") as Array):
+					var _h3: Dictionary = _h3_it
+					if bool(_h3.get("indoors", false)) and bool(_h3.get("indoors_is_home", false)):
+						_cnt_hi += 1
+				_res_max_home_indoors = maxi(_res_max_home_indoors, _cnt_hi)
+				if _cnt_hi >= 20:
+					break
+		var _res_active_n: int = 0
+		for _h4_it in (_res_npc.get("_humans") as Array):
+			if bool((_h4_it as Dictionary).get("active", false)):
+				_res_active_n += 1
+		_check(_res_max_home_indoors > 12, "Night home-indoors count exceeds old 10-person cap (reached %d)" % _res_max_home_indoors)
+		_check(_res_active_n == 48, "All 48 citizens remain active when home indoors (got %d)" % _res_active_n)
+
+		GameState.set_time("noon")
+		var _res_sleepers: Dictionary = {}
+		var _res_max_it: float = 0.0
+		for _h5_it in (_res_npc.get("_humans") as Array):
+			var _h5: Dictionary = _h5_it
+			if bool(_h5.get("indoors", false)) and bool(_h5.get("indoors_is_home", false)):
+				_res_sleepers[int(_h5["id"])] = false
+				_res_max_it = maxf(_res_max_it, float(_h5.get("indoors_t", 0.0)))
+		_check(_res_max_it <= 4.3, "Leaving night shortens home sleep timers for batch wake-up (max=%.2fs)" % _res_max_it)
+		var _res_left_home: int = 0
+		for _s2 in range(200):
+			_res_npc._process(0.1)
+			for _h6_it in (_res_npc.get("_humans") as Array):
+				var _h6: Dictionary = _h6_it
+				var _hid: int = int(_h6["id"])
+				if _res_sleepers.has(_hid) and not bool(_res_sleepers[_hid]):
+					if not bool(_h6.get("indoors", false)) or not bool(_h6.get("indoors_is_home", false)):
+						_res_sleepers[_hid] = true
+						_res_left_home += 1
+		_res_npc.set_process(true)
+		_check(_res_sleepers.size() >= 15 and _res_left_home >= int(ceil(float(_res_sleepers.size()) * 0.9)), "Night home sleepers wake up and leave home in daytime (%d/%d left within 20s)" % [_res_left_home, _res_sleepers.size()])
+
+		# 单元门交互与拜访面板模态生命周期
+		var _res_ui: Node = _res_bridge.get("ui_layer")
+		if _res_ui != null:
+			var _res_dlg: Node = _res_ui.get("_dialog")
+			if _res_dlg != null:
+				_res_dlg.set("_llm_chat_enabled", false)
+			_res_ui.call("open_residence_visit", "six")
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var _res_vp: Control = _res_dlg.get("visit_panel") as Control if _res_dlg != null else null
+			_check(_res_vp != null and _res_vp.visible and GameState.society_modal_open, "open_residence_visit shows panel and modal flag")
+			_res_ui.call("close_all")
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(not GameState.society_modal_open and (_res_vp == null or not _res_vp.visible), "close_all closes visit panel and releases modal")
+
+	if _res_rw != null:
+		var _res_sdp: Vector2 = _res_rw.get("six_door_pos")
+		var _res_eg_spots: Array = []
+		var _res_spot_ok: bool = true
+		for _aid_s in ["eg_li", "eg_zhao", "eg_chen", "eg_liu", "eg_wang", "eg_sun", "eg_zhou", "eg_zhang"]:
+			var _sp3: Vector3 = _res_rw.call("named_day_spot", _aid_s)
+			var _sp2 := Vector2(_sp3.x, _sp3.z)
+			if _sp2.distance_to(_res_sdp) < 8.0:
+				_res_spot_ok = false
+			for _prev_sp in _res_eg_spots:
+				if _sp2.distance_to(_prev_sp as Vector2) < 2.0:
+					_res_spot_ok = false
+			_res_eg_spots.append(_sp2)
+		_check(_res_spot_ok, "Six house daytime resident anchors dispersed along alley, none crowding doorstep")
+		_check(_res_rw.get_node_or_null("ResidenceDoorways") == null, "No fake stacked door slabs mounted on existing non-six houses")
+
+	# 自由聊天防啰嗦、事实落地与回复收束回归（纯本地逻辑，不发起网络请求）
+	var _chat_bridge: Node = _main.get_node("SocietyBridge")
+	var _chat_ui: Node = _chat_bridge.get("ui_layer") if _chat_bridge != null else null
+	var _chat_dlg: Node = _chat_ui.get("_dialog") if _chat_ui != null else null
+	if _chat_dlg != null:
+		_chat_dlg.set("_llm_chat_enabled", false)
+		var _old_ck: String = str(_chat_dlg.get("_chat_key"))
+		_chat_dlg.set("_chat_key", "act:eg_li")
+		var _old_flag_ac: bool = bool(Society.flags.get("eg_acoustic_done", false))
+		var _old_flag_sh: bool = bool(Society.flags.get("eg_share_tuned", false))
+		Society.flags["eg_acoustic_done"] = true
+		var _g_on: String = str(_chat_dlg.call("_chat_grounding_block", "act:eg_li", {"care": "房价", "age": 56}))
+		Society.flags["eg_acoustic_done"] = false
+		var _g_off: String = str(_chat_dlg.call("_chat_grounding_block", "act:eg_li", {"care": "房价", "age": 56}))
+		_check(_g_on.contains("共 8 户") and _g_on.contains("已出报告") and _g_off.contains("还没做"), "Chat grounding states true 8-unit building and live acoustic-report flag")
+		_chat_dlg.call("_chat_grounding_block", "act:eg_li", {"care": "房价", "age": 56})
+		Society.flags["eg_acoustic_done"] = _old_flag_ac
+		Society.flags["eg_share_tuned"] = _old_flag_sh
+
+		var _rep_hist: Array = []
+		for _rt in [
+			"把图纸和日照测算拿来，我找人看过再说话。",
+			"方案拿来我再看，别光嘴上说挡光的事。",
+			"图纸拿过来，遮光噪音的损失怎么算也得说。",
+			"连廊图纸给我看看，光说没用。",
+		]:
+			_rep_hist.append({"kind": "npc", "text": _rt})
+		_rep_hist.append({"kind": "me", "text": "一楼肯定不让你出钱，阳光好得很"})
+		_rep_hist.append({"kind": "me", "text": "这是施工方案图纸，发您了"})
+		_rep_hist.append({"kind": "me", "text": "写进协议里，保证赔偿"})
+		var _note_on: String = str(_chat_dlg.call("_chat_loop_guard_note", _rep_hist))
+		var _calm_hist: Array = [{"kind": "npc", "text": "刚把饭吃完，今儿风真大。"}, {"kind": "npc", "text": "准备眯一会儿，你忙你的。"}]
+		var _note_off: String = str(_chat_dlg.call("_chat_loop_guard_note", _calm_hist))
+		_check(_note_on.contains("防啰嗦硬刹车") and _note_on.contains("要图纸或方案") and _note_on.contains("该领情了") and _note_off == "", "Loop guard fires on repeated demands and stays quiet on fresh chatter")
+
+		var _ramble: String = "李叔：图纸拿来我找人看。日照测算也发我看看。一楼不摊钱写进协议。不摊钱和遮光赔偿都得写死。赔偿和协议少一条我都不签。公证草稿也别催我签，全部给我拿原件过来核对清楚再说行不行。"
+		var _pol: String = str(_chat_dlg.call("_polish_npc_chat_text", _ramble, "act:eg_li"))
+		var _norm_t: String = str(_chat_dlg.call("_polish_npc_chat_text", "我31\n岁那年去南方闯荡，现在挺好的。", "act:eg_li"))
+		_check(not _pol.begins_with("李叔") and _pol.length() <= 135 and _pol.length() >= 6, "Long repetitive LLM reply is trimmed cleanly without name prefix (len=%d)" % _pol.length())
+		_check(_norm_t.contains("31岁") and not _norm_t.contains("\n"), "Chat newline inside number is removed (%s)" % _norm_t)
+		var _short_in: String = "行，一楼不出钱这条我信你一回，回头写清楚就行。"
+		_check(str(_chat_dlg.call("_polish_npc_chat_text", _short_in, "act:eg_li")) == _short_in, "Normal concise reply passes through polish unchanged")
+		_chat_dlg.set("_chat_key", _old_ck)
+
+		var _eh = load("res://society/policies/handlers/elevator_handler.gd").new()
+		var _stance_snap: Dictionary = {}
+		for _sa in ["eg_chen", "eg_sun", "eg_li", "eg_liu", "eg_wang"]:
+			_stance_snap[_sa] = float((Society.actors[_sa] as Dictionary)["stance"])
+		var _old_posted: bool = bool(Society.flags.get("eg_legal_posted", false))
+		_eh.execute("eg_share_tune", {"hub": Society, "params": {}})
+		_eh.execute("eg_legal_notice", {"hub": Society, "params": {}})
+		_check(bool(Society.flags.get("eg_share_tuned", false)) and bool(Society.flags.get("eg_legal_posted", false)), "Share-tune and legal-notice policies set grounding flags")
+		Society.flags["eg_share_tuned"] = _old_flag_sh
+		Society.flags["eg_legal_posted"] = _old_posted
+		for _sa2 in _stance_snap.keys():
+			(Society.actors[_sa2] as Dictionary)["stance"] = _stance_snap[_sa2]
+
+	# 具名开场白活人感与同日重开不重刷问候回归
+	var _old_li_trust: float = float(Society.actors["eg_li"]["trust"])
+	var _old_li_stance: float = float(Society.actors["eg_li"]["stance"])
+	var _old_li_mem: Array = (Society.actors["eg_li"]["memories"] as Array).duplicate(true)
+	var _old_li_sec: Array = (Society.actors["eg_li"]["secrets"] as Array).duplicate(true)
+	for _sec_reset in (Society.actors["eg_li"]["secrets"] as Array):
+		(_sec_reset as Dictionary)["revealed"] = false
+	Society.actors["eg_li"]["memories"] = []
+	Society.actors["eg_li"]["trust"] = 18.0
+	Society.actors["eg_li"]["stance"] = -62.0
+	var _g_set: Dictionary = {}
+	var _g_stale: String = "采光、噪音、房价，哪样不是我们一楼吃亏？光靠嘴上说顾全大局，我这日子可不好过。"
+	for _gi in range(5):
+		_g_set[Society.generate_greeting("eg_li")] = true
+	_check(_g_set.size() >= 4 and not _g_set.has(_g_stale), "Li Shu opening greetings rotate naturally without stiff slogan line (distinct=%d)" % _g_set.size())
+	Society.actors["eg_li"]["trust"] = 62.0
+	Society.actors["eg_li"]["stance"] = 55.0
+	var _warm_ok: bool = true
+	for _gi2 in range(4):
+		var _gw: String = Society.generate_greeting("eg_li")
+		if _g_set.has(_gw):
+			_warm_ok = false
+	Society.actors["eg_li"]["trust"] = _old_li_trust
+	Society.actors["eg_li"]["stance"] = _old_li_stance
+	Society.actors["eg_li"]["memories"] = _old_li_mem
+	Society.actors["eg_li"]["secrets"] = _old_li_sec
+	_check(_warm_ok, "Li Shu greeting switches to warmer register when trust/stance improve")
+	if _chat_dlg != null:
+		var _prev_sess: Variant = (_chat_dlg.get("_chat_sessions") as Dictionary).get("act:eg_li", null)
+		var _prev_gday: Variant = (_chat_dlg.get("_last_greet_day_by_key") as Dictionary).get("act:eg_li", null)
+		(_chat_dlg.get("_chat_sessions") as Dictionary).erase("act:eg_li")
+		(_chat_dlg.get("_last_greet_day_by_key") as Dictionary).erase("act:eg_li")
+		_chat_dlg.call("open_talk", "eg_li")
+		await get_tree().process_frame
+		var _n_first: int = (_chat_dlg.call("_session_for_key", "act:eg_li") as Array).size()
+		_chat_dlg.call("open_talk", "eg_li")
+		await get_tree().process_frame
+		var _n_second: int = (_chat_dlg.call("_session_for_key", "act:eg_li") as Array).size()
+		_check(_n_first >= 2 and _n_second == _n_first, "Reopening same chat on same day adds no duplicate greeting bubbles")
+		_chat_ui.call("close_all")
+		await get_tree().process_frame
+		if _prev_sess == null:
+			(_chat_dlg.get("_chat_sessions") as Dictionary).erase("act:eg_li")
+		else:
+			(_chat_dlg.get("_chat_sessions") as Dictionary)["act:eg_li"] = _prev_sess
+		if _prev_gday != null:
+			(_chat_dlg.get("_last_greet_day_by_key") as Dictionary)["act:eg_li"] = _prev_gday
+
+	# 多人微信群聊与「让 NPC 拉群开会」全链路回归（离线本地回复，不发起网络请求）
+	var GL = load("res://society/characters/group_chat_logic.gd")
+	_check(GL.is_group_meet_intent("李叔，你帮我把业主们叫起来开个会商量电梯") and GL.is_group_meet_intent("组织大家开个会吧") and GL.is_group_meet_intent("拉个群一起商量") and not GL.is_group_meet_intent("今天天气真不错") and not GL.is_group_meet_intent("先不用组织大家开会"), "Group meeting natural language intent recognized with negation guard")
+	var sp_pick: Array = GL.pick_speakers("six_group", "李叔你怎么看加梯这事？", Society.actors, 5)
+	var sp_seen: Dictionary = {}
+	var sp_valid: bool = sp_pick.size() >= 2 and sp_pick.size() <= 3 and sp_pick.has("eg_li")
+	for sp_a in sp_pick:
+		if sp_seen.has(sp_a):
+			sp_valid = false
+		sp_seen[sp_a] = true
+	_check(sp_valid, "Group speaker picker honors named mention without duplicate speakers (%s)" % str(sp_pick))
+
+	if _chat_dlg != null:
+		_chat_dlg.set("_llm_chat_enabled", false)
+		Society.chat_archive.conversations.erase("group:six_group")
+		(_chat_dlg.get("_chat_sessions") as Dictionary).erase("group:six_group")
+		_chat_dlg.call("open_talk", "eg_li")
+		await get_tree().process_frame
+		_chat_dlg.set("_chat_key", "act:eg_li")
+		(_chat_dlg.get("_chat_input") as LineEdit).text = "李叔，你帮我把业主们都叫起来开个会商量电梯吧"
+		_chat_dlg.call("_send_free_text")
+		for _gf in range(4):
+			await get_tree().process_frame
+		var g_sess: Array = _chat_dlg.call("_session_for_key", "group:six_group")
+		var has_invite_sys: bool = false
+		for gm_it in g_sess:
+			if str((gm_it as Dictionary).get("kind", "")) == "sys" and str((gm_it as Dictionary).get("text", "")).contains("邀请"):
+				has_invite_sys = true
+		_check(bool(_chat_dlg.get("group_mode")) and _chat_dlg.get("_group_id") == "six_group" and _chat_dlg.get("_chat_key") == "group:six_group" and has_invite_sys, "Telling Li Shu to organize a meeting switches into real group chat with invite sys line")
+
+		# 等待离线错峰群回复陆续上屏（每个气泡间隔约 0.75s）
+		var t_g0: int = Time.get_ticks_msec()
+		var first_batch_n: int = 0
+		while Time.get_ticks_msec() - t_g0 < 6000:
+			await get_tree().create_timer(0.25).timeout
+			g_sess = _chat_dlg.call("_session_for_key", "group:six_group")
+			first_batch_n = 0
+			for gm2 in g_sess:
+				if str((gm2 as Dictionary).get("kind", "")) == "npc" and str((gm2 as Dictionary).get("sender", "")) != "":
+					first_batch_n += 1
+			if first_batch_n >= 2 and not bool((_chat_dlg.get("_group_busy") as Dictionary).get("six_group", true)):
+				break
+		_check(first_batch_n >= 2, "Group members deliver multiple staggered messages into group archive (%d npc msgs)" % first_batch_n)
+
+		# 群聊里点名李叔、赵姨继续问一轮（离线回复）
+		(_chat_dlg.get("_chat_input") as LineEdit).text = "李叔和赵姨，你们俩再具体说说各自担心啥？"
+		_chat_dlg.call("_send_free_text")
+		var t_g1: int = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t_g1 < 8000:
+			await get_tree().create_timer(0.25).timeout
+			if not bool((_chat_dlg.get("_group_busy") as Dictionary).get("six_group", true)) and str((_chat_dlg.get("_group_queued") as Dictionary).get("six_group", "")) == "":
+				break
+		g_sess = _chat_dlg.call("_session_for_key", "group:six_group")
+		var total_gnpc: int = 0
+		for gm3 in g_sess:
+			if str((gm3 as Dictionary).get("kind", "")) == "npc" and str((gm3 as Dictionary).get("sender", "")) != "":
+				total_gnpc += 1
+		_check(total_gnpc > first_batch_n, "Follow-up messages inside group chat keep generating multi-person replies (%d total)" % total_gnpc)
+
+		# 群聊气泡上方带发言人名字标签，复制记录带发言人前缀
+		var sample_row: Control = _chat_dlg.call("_make_chat_row", {"kind": "npc", "text": "测试一句话", "sender": "eg_li", "sender_name": "李叔"}, {"name": "群"}, 800.0, false) as Control
+		var found_sender_lbl: bool = false
+		for lb_it in sample_row.find_children("*", "Label", true, false):
+			if (lb_it as Label).text == "李叔":
+				found_sender_lbl = true
+		sample_row.queue_free()
+		var g_tr_txt: String = str(_chat_dlg.call("_format_chat_transcript", false))
+		_check(found_sender_lbl and g_tr_txt.contains("：") and (g_tr_txt.contains("李叔：") or g_tr_txt.contains("赵姨：")), "Group bubble shows sender name label and transcript prefixes speaker")
+
+		# 容错 JSON 抢救与离线兜底语境贴合、跨轮跨人不重复
+		var trunc_j: String = "```json\n[{\"aid\":\"eg_li\",\"text\":\"完整的第一句话。\"},{\"aid\":\"eg_zhao\",\"text\":\"写到一半被截断了"
+		var salv: Array = _chat_dlg.call("_extract_group_items_from_json", trunc_j)
+		var nl_j: String = "[{\"aid\":\"eg_li\",\"text\":\"第一行\n第二行\"}, {\"aid\":\"eg_zhao\",\"text\":\"晚安。\"}, ]"
+		var rep_a: Array = _chat_dlg.call("_extract_group_items_from_json", nl_j)
+		_check(salv.size() == 1 and str((salv[0] as Dictionary).get("aid", "")) == "eg_li" and rep_a.size() == 2, "Group JSON salvage recovers complete items from truncated stream and repairs newlines/trailing commas")
+
+		var care1: Array = GL.make_offline_replies("six_group", "张奶奶腿脚不方便，我们多体谅她", ["eg_liu", "eg_zhou", "eg_li"], Society.actors)
+		var prev_care_txts: Array = []
+		for pc_it in care1:
+			prev_care_txts.append(str((pc_it as Dictionary)["text"]))
+		var care2: Array = GL.make_offline_replies("six_group", "张奶奶腿脚不方便，我们多体谅她", ["eg_liu", "eg_zhou", "eg_li"], Society.actors, {"recent_texts": prev_care_txts})
+		var seen_off: Dictionary = {}
+		var off_clean: bool = true
+		for c1 in care1 + care2:
+			var ct_s: String = str((c1 as Dictionary)["text"])
+			if seen_off.has(ct_s) or ct_s.contains("的事这事儿") or ct_s.contains("大方向我支持") or ct_s.contains("我还在掂量"):
+				off_clean = false
+			seen_off[ct_s] = true
+		var vote_off: Array = GL.make_offline_replies("six_group", "现在开始投票，赞成的报赞成", ["eg_li", "eg_zhao"], Society.actors)
+		var vote_kw_ok: bool = vote_off.size() >= 2
+		for vo_it in vote_off:
+			var vt: String = str((vo_it as Dictionary)["text"])
+			if not (vt.contains("票") or vt.contains("投") or vt.contains("赞") or vt.contains("反")):
+				vote_kw_ok = false
+		_check(off_clean and seen_off.size() == 6 and vote_kw_ok, "Offline group fallback stays on-topic (care vs vote) and never repeats across speakers or turns")
+
+		# 群历史持久化往返保留 sender/sender_name
+		var ArchC = load("res://society/characters/chat_archive.gd")
+		var arch_clone = ArchC.new()
+		arch_clone.from_dict(Society.chat_archive.to_dict())
+		var restored_msgs: Array = arch_clone.messages_for("group:six_group", {"kind": "group", "ref_id": "six_group", "name": "六号楼邻里群"})
+		var preserved_sender: bool = false
+		for rm_it in restored_msgs:
+			if str((rm_it as Dictionary).get("sender_name", "")) != "":
+				preserved_sender = true
+				break
+		_check(preserved_sender, "Group chat archive round-trip preserves speaker fields for saved history")
+
+		# 群列表出现在侧边栏数据源，切回李叔单聊后群消息不串入单聊
+		var roster_g: Array = _chat_dlg.call("_roster_all_people")
+		var group_entries_n: int = 0
+		for re_it in roster_g:
+			if str((re_it as Dictionary).get("kind", "")) == "group":
+				group_entries_n += 1
+		_chat_dlg.call("open_talk", "eg_li")
+		await get_tree().process_frame
+		var li_sess_after: Array = _chat_dlg.call("_session_for_key", "act:eg_li")
+		var leaked_g: bool = false
+		for lm_it in li_sess_after:
+			if (lm_it as Dictionary).has("sender_name") and str((lm_it as Dictionary).get("sender_name", "")) != "":
+				leaked_g = true
+		_check(group_entries_n >= 2 and not bool(_chat_dlg.get("group_mode")) and _chat_dlg.get("_chat_key") == "act:eg_li" and not leaked_g, "Groups pinned in roster and switching back to single chat has zero cross-talk")
+		_chat_ui.call("close_all")
 		await get_tree().process_frame
 
 	# 恢复视角 TOP 避免鼠标捕获状态残留

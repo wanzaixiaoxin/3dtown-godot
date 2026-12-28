@@ -414,6 +414,21 @@ func _play_critter_anim(c: Dictionary, info: Dictionary) -> void:
 
 func _on_time_changed(_preset: String) -> void:
 	_night_target = 1.0 if GameState.current_time == "night" else 0.0
+	if GameState.current_time != "night":
+		for i in range(_humans.size()):
+			var hw: Dictionary = _humans[i]
+			if bool(hw.get("indoors", false)) and bool(hw.get("indoors_is_home", false)):
+				hw["indoors_t"] = minf(float(hw.get("indoors_t", 10.0)), randf_range(0.3, 4.2))
+	elif _life_ready and _humans.size() > 0:
+		# 入夜不久：大部分户外住户开始收工往自己家走（留约四分之一夜归人保持街面生气）
+		for i in range(_humans.size()):
+			var hn: Dictionary = _humans[i]
+			if bool(hn.get("indoors", false)) or int(hn.get("id", -1)) == _talk_hold_id:
+				continue
+			if str(hn.get("role", "")) == "keeper":
+				continue
+			if str(hn.get("state", "")) in ["idle", "stroll", "greet", "browse"] and (int(hn.get("id", 0)) % 4) != 0:
+				_assign_next_life_task(hn, i)
 
 
 # ---------------------------------------------------------------------------
@@ -608,7 +623,186 @@ func set_player_talk_hold(citizen_id: int) -> void:
 		_talk_hold_pos = (_humans[ii]["pos"] as Vector2)
 
 func clear_player_talk_hold() -> void:
+	var old_id: int = _talk_hold_id
 	_talk_hold_id = -1
+	if old_id >= 0:
+		var oi: int = _ambient_index(old_id)
+		if oi >= 0 and oi < _humans.size():
+			var oh: Dictionary = _humans[oi]
+			if bool(oh.get("visit_return_home", false)) and not bool(oh.get("indoors", false)):
+				oh["visit_return_home"] = false
+				_force_home_task_for(oh, oi)
+
+
+func apply_residence_overrides(registry: RefCounted) -> void:
+	if registry == null:
+		return
+	for i in range(_humans.size()):
+		var h: Dictionary = _humans[i]
+		var cid: int = int(h.get("id", -1))
+		var key_s: String = "cit:%d" % cid
+		var u: Dictionary = registry.unit_for(key_s)
+		if u.is_empty():
+			continue
+		if not h.has("life"):
+			continue
+		var life: Dictionary = h["life"]
+		life["home_door"] = u["door_pos"] as Vector2
+		life["home_door_in"] = u["door_in"] as Vector2
+		life["home_door_yaw"] = float(u.get("door_yaw", 0.0))
+		life["home_unit_id"] = str(u["id"])
+		if str(h.get("role", "")) != "keeper":
+			life["kind"] = STREET_LIFE.KIND_RESIDENT
+		var bid_u: String = str(u.get("building_id", ""))
+		if registry.buildings.has(bid_u):
+			var b_d: Dictionary = registry.buildings[bid_u] as Dictionary
+			life["home_route_tail"] = (b_d.get("route_tail", []) as Array).duplicate()
+		h["life"] = life
+		h["home_address"] = str(u.get("label", ""))
+		h["res_kind"] = str(u.get("kind", "apartment"))
+		h["has_assigned_home"] = true
+
+
+func summon_citizen_to_home_door(cit_id: int, door_p: Vector2) -> void:
+	var ii: int = _ambient_index(cit_id)
+	if ii < 0 or ii >= _humans.size():
+		return
+	var h: Dictionary = _humans[ii]
+	h["indoors"] = false
+	h["indoors_t"] = 0.0
+	h["indoors_is_home"] = false
+	h["ghost"] = false
+	h["anchored"] = true
+	h["active"] = true
+	h["path"] = []
+	h["task"] = {}
+	h["state"] = "idle"
+	h["state_t"] = 8.0
+	var spot: Vector2 = _free_spot_near_local(door_p, 2.2)
+	h["pos"] = spot
+	h["exit_pos"] = spot
+	h["visit_return_home"] = true
+	h["bubble_t"] = 0.0
+	if _player_ref != null:
+		var dx: float = _player_ref.global_position.x - spot.x
+		var dz: float = _player_ref.global_position.z - spot.y
+		h["target_yaw"] = atan2(dx, dz)
+	h["yaw"] = float(h["target_yaw"])
+	_sync_all()
+
+
+func _free_spot_near_local(ideal: Vector2, search_r: float) -> Vector2:
+	if _actor_free(ideal) and _clear_of_benches(ideal, 1.2):
+		return ideal
+	for r in [0.6, 1.2, 1.8, 2.6, search_r + 1.0]:
+		for k in range(12):
+			var a: float = float(k) * TAU / 12.0
+			var c: Vector2 = ideal + Vector2(cos(a), sin(a)) * float(r)
+			if _actor_free(c) and _clear_of_benches(c, 1.1):
+				return c
+	return ideal
+
+
+func ensure_citizen_visible_for_chat(cit_id: int) -> void:
+	var ii: int = _ambient_index(cit_id)
+	if ii < 0 or ii >= _humans.size():
+		return
+	var h: Dictionary = _humans[ii]
+	if bool(h.get("indoors", false)):
+		var dp: Vector2 = h["pos"] as Vector2
+		if h.has("life") and (h["life"] as Dictionary).has("home_door"):
+			dp = (h["life"] as Dictionary)["home_door"] as Vector2
+		summon_citizen_to_home_door(cit_id, dp)
+
+
+func _seg_ok_walk(a: Vector2, b: Vector2) -> bool:
+	var d: float = a.distance_to(b)
+	var steps: int = maxi(1, int(ceil(d / 0.6)))
+	for i in range(steps + 1):
+		if not _actor_free(a.lerp(b, float(i) / float(steps))):
+			return false
+	return true
+
+
+func _build_home_path(h: Dictionary, door_p: Vector2) -> Array:
+	var cur: Vector2 = h["pos"] as Vector2
+	if h.has("life"):
+		var tail: Array = (h["life"] as Dictionary).get("home_route_tail", []) as Array
+		if tail.size() >= 2:
+			var tail0: Vector2 = tail[0] as Vector2
+			var lane_cx: float = clampf(tail0.x, -3.0, 3.0)
+			var head_p: Array = []
+			# 先沿当前 z 平移到主街安全带（若此段受阻则先斜切到 lane_cx 再下到横街）
+			if _seg_ok_walk(cur, Vector2(lane_cx, cur.y)):
+				head_p = [Vector2(lane_cx, cur.y), Vector2(lane_cx, tail0.y), tail0]
+			else:
+				head_p = [Vector2(lane_cx, cur.y), tail0]
+			var out_p: Array = []
+			var last_p: Vector2 = cur
+			for wp_all in head_p:
+				var wv: Vector2 = wp_all as Vector2
+				if wv.distance_to(last_p) >= 0.5:
+					out_p.append(wv)
+					last_p = wv
+			for wp_t in tail.slice(1, tail.size()):
+				var wv2: Vector2 = wp_t as Vector2
+				if wv2.distance_to(last_p) >= 0.45:
+					out_p.append(wv2)
+					last_p = wv2
+			if door_p.distance_to(last_p) >= 0.2:
+				out_p.append(door_p)
+			if not out_p.is_empty():
+				return out_p
+	# 优先标准街心折线路径：若全程不撞建筑占位就直接走
+	var standard: Array = _build_life_path(cur, door_p)
+	var prev: Vector2 = cur
+	var all_ok: bool = true
+	for wp in standard:
+		if not _seg_ok_walk(prev, wp as Vector2):
+			all_ok = false
+			break
+		prev = wp as Vector2
+	if all_ok:
+		return standard
+	# 否则搜索一条「街心纵巷 / 侧巷走廊」绕行路径到楼栋单元门
+	var side_s: float = -1.0 if cur.x < 0.0 else 1.0
+	var side_d: float = -1.0 if door_p.x < 0.0 else 1.0
+	var cxs: Array = [side_d * 3.0, side_s * 3.0, side_d * 4.8, side_s * 4.8, side_d * 8.2, side_s * 8.2, side_d * 12.5, 0.0]
+	for cx_v in cxs:
+		var cx: float = float(cx_v)
+		var wps: Array = [Vector2(cx, cur.y), Vector2(cx, door_p.y), door_p]
+		var clean_w: Array = []
+		var p0: Vector2 = cur
+		var ok2: bool = true
+		for w_it in wps:
+			var wp2: Vector2 = w_it as Vector2
+			if wp2.distance_to(p0) < 0.35:
+				continue
+			if not _seg_ok_walk(p0, wp2):
+				ok2 = false
+				break
+			clean_w.append(wp2)
+			p0 = wp2
+		if ok2 and not clean_w.is_empty():
+			return clean_w
+	return standard
+
+
+func _force_home_task_for(h: Dictionary, index: int) -> void:
+	if not h.has("life") or str(h.get("state", "")) in ["sit", "get_up"]:
+		return
+	var life: Dictionary = h["life"]
+	var dp: Vector2 = life.get("home_door", h["pos"]) as Vector2
+	var dur_n: float = randf_range(80.0, 140.0) if GameState.current_time == "night" else randf_range(14.0, 24.0)
+	var t: Dictionary = {"kind": "enter_home", "pos": dp, "shop": -1, "target_id": -1, "dur": dur_n, "prop": "", "bubble": "回家了"}
+	h["task"] = t
+	h["path"] = _build_home_path(h, dp)
+	h["path_i"] = 0
+	h["state"] = "to_task"
+	h["task_walk_t"] = 0.0
+	h["anchored"] = false
+	h["ghost"] = false
+	h["moving"] = false
 
 
 func _ambient_index(idx: int) -> int:
@@ -723,7 +917,7 @@ func get_citizen_talk_menu(index: int) -> Dictionary:
 	var beh: Dictionary = h.get("behavior", {})
 	var aff: float = float(h["citizen_affinity"])
 	var met: int = int(h["met_count"])
-	var role_s: String = "店主 · " + _shop_kind_of(h) + "字号掌柜" if str(h["role"]) == "keeper" else ("常住居民" if str(h["role"]) == "visitor" else "来往行旅")
+	var role_s: String = "店主 · " + _shop_kind_of(h) + "字号掌柜" if str(h["role"]) == "keeper" else ("客栈住客" if str(h.get("res_kind", "")) == "inn" else "常住居民")
 	var pron: String = str(h.get("pronoun", "他"))
 	var doing_s: String = citizen_doing_text(h)
 	var impression: String = "初次见面，对你有些好奇" if met == 0 else ("觉得你是个懂礼貌、愿意听人说话的朋友" if aff >= 45.0 else "跟你聊过几句，还算聊得来")
@@ -764,6 +958,7 @@ func get_citizen_talk_menu(index: int) -> Dictionary:
 		"behavior_summary": _behavior_summary_text(beh),
 		"micro_notes": (h.get("micro_notes", []) as Array).duplicate(true),
 		"micro_posture": ACTOR_STATE.micro_posture_text(h),
+		"home_address": str(h.get("home_address", "")),
 	}
 	var opts: Array = [
 		{"id": "listen", "label": ("跟%s聊聊%s正惦记的事（今天已经聊过，仍可闲聊）" % [pron, pron] if listen_done else "耐心听%s聊聊最近的心事（今天首次深聊加分）" % pron), "desc": "聊%s的人生心愿与眼下挂念的事" % pron, "disabled": false},
@@ -981,7 +1176,10 @@ func _advance(h: Dictionary, dt: float) -> bool:
 	var target: Vector2 = path[i]
 	var to: Vector2 = target - pos
 	var dist: float = to.length()
-	var v: float = float(h["speed"]) * float(h["speed_mul"]) * _speed_scale
+	var spd_scale_eff: float = _speed_scale
+	if str(h.get("state", "")) == "to_task" and str((h.get("task", {}) as Dictionary).get("kind", "")) == "enter_home":
+		spd_scale_eff = maxf(_speed_scale, 0.95)
+	var v: float = float(h["speed"]) * float(h["speed_mul"]) * spd_scale_eff
 	var step: float = v * dt
 	var arrive_r: float = maxf(step, 0.85 if i < path.size() - 1 else 0.18)
 	if dist <= arrive_r:
@@ -1328,8 +1526,10 @@ func _on_arrive(h: Dictionary, index: int) -> void:
 			h["state_t"] = randf_range(5.0, 10.0) * (0.7 + 0.65 * float((h.get("behavior", {}) as Dictionary).get("social_initiative", 0.5)))
 			h["anchored"] = true
 		"leave":
-			if str(h["role"]) == "flow":
+			if str(h["role"]) == "flow" and not bool(h.get("has_assigned_home", false)):
 				h["active"] = false
+			elif bool(h.get("has_assigned_home", false)) and h.has("life"):
+				_assign_next_life_task(h, index)
 			else:
 				_enter_route(h, index)
 
@@ -1344,6 +1544,9 @@ func _update_keeper(h: Dictionary, index: int, dt: float) -> void:
 	var st: String = str(h["state"])
 	if st == "to_task" or st == "task_do" or st == "return_post" or st == "entering":
 		_update_life_state(h, index, dt, st)
+		return
+	if GameState.current_time == "night" and h.has("life") and (int(h.get("id", 0)) % 4) != 0 and int(h.get("id", -1)) != _talk_hold_id:
+		_force_home_task_for(h, index)
 		return
 	# 掌柜优先照看正在自家店前选购/喝茶的顾客：转身面向顾客、前倾招呼
 	var cust: int = _customer_at_shop(int(h.get("shop", -1)))
@@ -2118,6 +2321,9 @@ func _init_life_profiles() -> void:
 		(h3["life"] as Dictionary)["friends"] = frs
 
 	_life_ready = true
+	var rw_init: Node = get_parent().get_node_or_null("ResidenceWorld") if get_parent() != null else null
+	if rw_init != null and rw_init.get("registry") != null:
+		apply_residence_overrides(rw_init.get("registry"))
 	for i4 in range(_humans.size()):
 		var h4: Dictionary = _humans[i4] as Dictionary
 		if str(h4["role"]) != "keeper" and h4.has("life"):
@@ -2193,19 +2399,7 @@ func _assign_next_life_task(h: Dictionary, index: int) -> void:
 	var life: Dictionary = h["life"] as Dictionary
 	var t: Dictionary = STREET_LIFE.choose_task(h, GameState.current_time, _shops, _humans, _life_rng)
 	var kind: String = str(t.get("kind", "stroll_view"))
-	if kind in ["enter_home", "enter_shop_inn"]:
-		var cap_in: int = 10 if GameState.current_time == "night" else 3
-		if _count_indoors_non_keeper() >= cap_in:
-			# 街上人不能被进屋抽干：屋内满了就改去逛街买货/喝茶
-			var alt_gs: Array = life.get("goods_shops", []) as Array
-			var tea_si: int = int(life.get("tea_shop", -1))
-			if not alt_gs.is_empty() and _life_rng.randf() < 0.55:
-				t = _make_alt_buy_task(int(alt_gs[_life_rng.randi() % alt_gs.size()]), life, h)
-			elif tea_si >= 0:
-				t = {"kind": "tea", "pos": STREET_LIFE._shop_spot(_shops, tea_si, int(h.get("id", 0))), "shop": tea_si, "target_id": -1, "dur": _life_rng.randf_range(5.0, 8.0), "prop": "", "bubble": "掌柜，沏壶茶"}
-			else:
-				t = {"kind": "stroll_view", "pos": (h["pos"] as Vector2) + Vector2(_life_rng.randf_range(-2.5, 2.5), _life_rng.randf_range(-18.0, 18.0)), "shop": -1, "target_id": -1, "dur": 2.5, "prop": "", "bubble": ""}
-			kind = str(t.get("kind", "stroll_view"))
+	# 回家任务不再受全街 10 人上限截断：每户回自己的单元，街上人数由真实在外人数自然决定
 	if kind == "bench_rest":
 		h["task"] = t
 		if _start_sit(h):
@@ -2232,7 +2426,10 @@ func _assign_next_life_task(h: Dictionary, index: int) -> void:
 		t["pos"] = _find_free_spot(t["pos"] as Vector2, 2.0)
 		t["pos"] = Vector2(clampf((t["pos"] as Vector2).x, -4.6, 4.6), clampf((t["pos"] as Vector2).y, -112.0, 172.0))
 	h["task"] = t
-	h["path"] = _build_life_path(h["pos"] as Vector2, t["pos"] as Vector2)
+	if kind == "enter_home":
+		h["path"] = _build_home_path(h, t["pos"] as Vector2)
+	else:
+		h["path"] = _build_life_path(h["pos"] as Vector2, t["pos"] as Vector2)
 	h["path_i"] = 0
 	h["state"] = "to_task"
 	h["task_phase"] = "walk"
@@ -2289,7 +2486,10 @@ func _update_life_state(h: Dictionary, index: int, dt: float, st: String) -> voi
 		var d_goal: float = (h["pos"] as Vector2).distance_to(task["pos"] as Vector2)
 		if d_goal < 1.2:
 			arrived = true
-		if float(h.get("stuck", 0.0)) > 2.4 or float(h.get("task_walk_t", 0.0)) > 26.0:
+		var is_home_walk: bool = str(task.get("kind", "")) == "enter_home"
+		var max_walk_t: float = 120.0 if is_home_walk else 26.0
+		var max_stuck_t: float = 4.5 if is_home_walk else 2.4
+		if float(h.get("stuck", 0.0)) > max_stuck_t or float(h.get("task_walk_t", 0.0)) > max_walk_t:
 			# 目标暂时挤不过去或走太久：换一件事做，绝不瞬移也不死卡
 			_assign_next_life_task(h, index)
 			return
@@ -2303,7 +2503,7 @@ func _update_life_state(h: Dictionary, index: int, dt: float, st: String) -> voi
 		h["anchored"] = true
 		var din: Vector2 = h.get("door_in", h["pos"]) as Vector2
 		var np: Vector2 = (h["pos"] as Vector2).lerp(din, minf(1.0, dt * 5.0))
-		if _actor_free(np) or din == (h["pos"] as Vector2):
+		if str(task.get("kind", "")) == "enter_home" or _actor_free(np) or din == (h["pos"] as Vector2):
 			h["pos"] = np
 		if float(h["state_t"]) <= 0.0:
 			h["indoors"] = true
@@ -2406,13 +2606,18 @@ func _start_task_action(h: Dictionary, index: int, task: Dictionary) -> void:
 		h["state_t"] = 1.1
 		h["anchored"] = true
 		h["exit_pos"] = task["pos"]
-		if kind == "enter_home" or kind == "enter_shop_inn":
-			h["indoors_gives_bag"] = false
-		var side_e: float = signf((task["pos"] as Vector2).x)
-		if absf(side_e) < 0.1: side_e = 1.0
-		h["target_yaw"] = side_e * PI * 0.5
-		var din_ideal: Vector2 = (task["pos"] as Vector2) + Vector2(side_e * 0.75, 0.0)
-		h["door_in"] = din_ideal if _actor_free(din_ideal) else (task["pos"] as Vector2)
+		h["indoors_gives_bag"] = false
+		var life_d: Dictionary = h.get("life", {}) as Dictionary
+		if kind == "enter_home" and life_d.has("home_door_in"):
+			h["door_in"] = life_d["home_door_in"] as Vector2
+			h["target_yaw"] = float(life_d.get("home_door_yaw", 0.0))
+			h["home_unit_id_now"] = str(life_d.get("home_unit_id", ""))
+		else:
+			var side_e: float = signf((task["pos"] as Vector2).x)
+			if absf(side_e) < 0.1: side_e = 1.0
+			h["target_yaw"] = side_e * PI * 0.5
+			var din_ideal: Vector2 = (task["pos"] as Vector2) + Vector2(side_e * 0.75, 0.0)
+			h["door_in"] = din_ideal if _actor_free(din_ideal) else (task["pos"] as Vector2)
 		h["bubble_text"] = str(task.get("bubble", ""))
 		h["bubble_t"] = 2.0
 	elif kind == "keeper_visit":

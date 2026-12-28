@@ -65,6 +65,7 @@ var scenarios_order: Array[String] = []
 var scenario_states: Dictionary = {}
 var world_objects: Dictionary = {}
 var last_trace: Array[String] = []
+var _greet_seq: int = 0
 var meeting: Dictionary = {"active": false, "scenario_id": "", "rounds_left": 0, "max_rounds": 3, "logs": []}
 
 var _next_review_day: int = 45
@@ -576,8 +577,19 @@ func generate_greeting(actor_id: String) -> String:
 		return "……"
 	var a: Dictionary = actors[actor_id]
 	if not bool(a.get("present", true)):
-		return "（这里已经看不到他的身影了。）"
-	# 优先由场景处理器提供高度情境化台词
+		return "（这儿已经不见他的人影了。）"
+	_greet_seq += 1
+	set_meta("greet_variant", _greet_seq)
+	# 食言比议题话术更影响开口的第一句话
+	for m_it in (a["memories"] as Array):
+		var md: Dictionary = m_it as Dictionary
+		if str(md["type"]) == "promise_broken":
+			return _greet_pick([
+				"哟，你还舍得过来？上回答应我的事黄了，我这心里能没数吗。",
+				"……来了？坐吧。上回你说得好好的那事儿，后来也没个影儿。",
+				"是你啊。那事儿我本来不想提了，一提心里还是堵得慌。",
+			])
+	# 场景处理器按当前工程阶段/立场/信任/旗标给出多套自然口语轮换
 	var sp: Dictionary = find_scenario_for_actor(actor_id)
 	if not sp.is_empty():
 		var h: Object = get_actor_handler(str(sp["id"]))
@@ -586,11 +598,7 @@ func generate_greeting(actor_id: String) -> String:
 			if custom_line != "":
 				return custom_line
 	var trust_v: float = float(a["trust"])
-	# 有食言记忆者优先流露失望
-	for m_it in (a["memories"] as Array):
-		var md: Dictionary = m_it as Dictionary
-		if str(md["type"]) == "promise_broken":
-			return "……是你啊。你上次跟我说过的那句话，我一直记着。算了，不提了。今天有什么事吗？"
+	var aff_v: float = float(a["affinity"])
 	var op_v: float = float((a.get("rel_posture", {"open_to_player": 0.0}) as Dictionary).get("open_to_player", 0.0))
 	if not (a.get("micro_notes", []) as Array).is_empty() or absf(op_v) >= 0.03:
 		var tier_s: String = "softening"
@@ -598,17 +606,39 @@ func generate_greeting(actor_id: String) -> String:
 			tier_s = "guarded"
 		elif (op_v > 0.04 and trust_v >= 35.0) or trust_v >= 65.0:
 			tier_s = "familiar"
-		var custom_t: String = BioLibrary.tone_tier_line("named:" + actor_id, tier_s, day + posmod(actor_id.hash(), 997))
+		var custom_t: String = BioLibrary.tone_tier_line("named:" + actor_id, tier_s, day * 31 + _greet_seq * 7 + posmod(actor_id.hash(), 997))
 		if custom_t != "":
 			return custom_t
+	if trust_v >= 50.0 or aff_v >= 38.0:
+		return _greet_pick([
+			"哎，你来啦！正好我这会儿得空，快坐快坐。",
+			"是你啊，我正寻思这两天怎么没见着你呢。",
+			"来了？别站着呀。今儿不忙，咱慢慢聊。",
+			"哈哈，刚还念叨你呢。说吧，今儿想聊点啥？",
+		])
 	if trust_v < 22.0:
-		return "（看了你一眼，有些客气又有些防备）主任有事？我还有点活要忙。"
-	# 公开顾虑随心情
+		return _greet_pick([
+			"（抬眼看了你一下）主任啊，啥事？我这手头还忙着呢。",
+			"哦，主任来了。有话您直说，我这人不太会绕弯子。",
+			"哎，你好。咱……是头回正式说话吧？",
+		])
 	if float(a["stress"]) >= 55.0:
-		return "唉，最近心里堵得慌。%s……主任你也是来跟我说这事的吗？" % str(a["public_concern"])
-	if float(a["affinity"]) >= 45.0:
-		return "哟，你来啦！看见你就亲切。上回的事我还记着呢——这会儿不忙，咱坐下好好唠唠。"
-	return "来啦主任。%s——你要是有空，咱们聊聊。" % str(a["public_concern"])
+		return _greet_pick([
+			"唉，最近心里堵得慌，一宿没睡踏实。你说吧，我听着。",
+			"这两天事儿赶事儿，脑仁都疼。你找我咋啦？",
+		])
+	return _greet_pick([
+		"来啦？今儿个天气倒不错。找我有事儿？",
+		"哟，挺巧，刚忙完手头的活儿。你说。",
+		"来了啊，坐。最近这一片儿可好？",
+	])
+
+
+func _greet_pick(variants: Array) -> String:
+	if variants.is_empty():
+		return "……"
+	var idx: int = posmod(_greet_seq + day, variants.size())
+	return str(variants[idx])
 
 
 func talk_menu(actor_id: String) -> Dictionary:

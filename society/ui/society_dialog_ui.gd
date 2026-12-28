@@ -3,6 +3,7 @@ extends Control
 
 const BioLibrary = preload("res://society/biography/bio_library.gd")
 const MicroReflection = preload("res://society/biography/micro_reflection.gd")
+const GroupLogic = preload("res://society/characters/group_chat_logic.gd")
 
 signal talk_action_chosen(actor_id: String, option_id: String)
 signal promise_offer_chosen(actor_id: String, offer_id: String)
@@ -23,6 +24,8 @@ const WX_LINK: Color = Color(0.20, 0.45, 0.70, 1.0)
 
 var talk_panel: Panel = null
 var meeting_panel: PanelContainer = null
+var visit_panel: PanelContainer = null
+var _visit_msg_lbl: Label = null
 
 var _talk_actor_id: String = ""
 var _promise_mode: bool = false
@@ -47,6 +50,12 @@ var _chat_font: Font = null
 # 微信式会话界面状态与按角色保存的本次会话记录（仅存内存，不进存档）
 var _chat_sessions: Dictionary = {}
 var _chat_key: String = ""
+var _last_greet_day_by_key: Dictionary = {}
+var group_mode: bool = false
+var _group_id: String = ""
+var _group_busy: Dictionary = {}
+var _group_queued: Dictionary = {}
+var _group_popup: PopupMenu = null
 var _chat_list_v: VBoxContainer = null
 var _chat_scroll: ScrollContainer = null
 var _chat_opts_flow: HFlowContainer = null
@@ -210,7 +219,7 @@ func _init_book_fonts() -> void:
 
 
 func is_modal_open() -> bool:
-	return (talk_panel != null and talk_panel.visible) or (meeting_panel != null and meeting_panel.visible)
+	return (talk_panel != null and talk_panel.visible) or (meeting_panel != null and meeting_panel.visible) or (visit_panel != null and is_instance_valid(visit_panel) and visit_panel.visible)
 
 
 func close_dialogs() -> void:
@@ -221,7 +230,16 @@ func close_dialogs() -> void:
 		talk_panel.visible = false
 	if meeting_panel != null:
 		meeting_panel.visible = false
+	if visit_panel != null and is_instance_valid(visit_panel):
+		visit_panel.visible = false
+	var rw_close: Node = _find_residence_world()
+	if rw_close != null and rw_close.has_method("end_home_visits"):
+		rw_close.call("end_home_visits")
 	external_mode = false
+	group_mode = false
+	_group_id = ""
+	if _group_popup != null and is_instance_valid(_group_popup):
+		_group_popup.hide()
 	_bio_view = false
 	_bio_chapter_idx = 0
 	_promise_mode = false
@@ -361,6 +379,8 @@ func open_talk(actor_id: String, direct_bio: bool = false) -> void:
 	_bio_chapter_idx = 0
 	_bio_page = 0
 	external_mode = false
+	group_mode = false
+	_group_id = ""
 	_talk_feedback = ""
 	_talk_trace = []
 	_chat_key = "act:" + actor_id
@@ -375,6 +395,10 @@ func open_talk(actor_id: String, direct_bio: bool = false) -> void:
 	var m_open: Dictionary = Society.talk_menu(actor_id)
 	_ensure_session_for_open(_chat_key, m_open)
 	refresh_talk(m_open)
+	var br_t: Node = get_tree().current_scene.get_node_or_null("SocietyBridge") if get_tree().current_scene != null else null
+	if br_t != null and br_t.has_method("named_is_indoors") and bool(br_t.call("named_is_indoors", actor_id)):
+		var home_a: String = _res_address_for_key(_chat_key)
+		append_context_notice("对方此刻在自己家中（%s），你们通过电话/门铃聊了起来。" % (home_a if home_a != "" else "家中"))
 
 
 # 街头普通市民外部回调模式：不依赖 Society 的 AP/承诺系统，由 npc.gd 提供菜单与动作回调
@@ -389,6 +413,8 @@ func open_external(index: int, menu_cb: Callable, action_cb: Callable, direct_bi
 	_bio_page = 0
 	_talk_feedback = ""
 	_talk_trace = []
+	group_mode = false
+	_group_id = ""
 	_chat_key = "cit:" + str(index)
 	_drawer_open = false
 	_promise_mode = false
@@ -440,6 +466,13 @@ func place_panels() -> void:
 		meeting_panel.offset_right = mw * 0.5
 		meeting_panel.offset_top = -mh * 0.5
 		meeting_panel.offset_bottom = mh * 0.5
+	if visit_panel != null and is_instance_valid(visit_panel):
+		var vw2: float = minf(1080.0, vp_s.x - 80.0)
+		var vh2: float = minf(900.0, vp_s.y - 80.0)
+		visit_panel.offset_left = -vw2 * 0.5
+		visit_panel.offset_right = vw2 * 0.5
+		visit_panel.offset_top = -vh2 * 0.5
+		visit_panel.offset_bottom = vh2 * 0.5
 
 
 func refresh_talk(menu: Dictionary) -> void:
@@ -558,6 +591,11 @@ func _archive_obj() -> RefCounted:
 func _archive_info_for_key(key_s: String) -> Dictionary:
 	if _chat_info_cache.has(key_s) and _chat_info_cache[key_s] is Dictionary:
 		return _chat_info_cache[key_s] as Dictionary
+	if key_s.begins_with("group:"):
+		var gdefs_a: Dictionary = GroupLogic.group_defs()
+		var gid_a: String = key_s.substr(6)
+		var gname_a: String = str((gdefs_a.get(gid_a, {}) as Dictionary).get("name", "邻里群"))
+		return {"kind": "group", "ref_id": gid_a, "name": gname_a, "role_title": "群聊"}
 	if key_s.begins_with("cit:"):
 		return {"kind": "cit", "ref_id": int(key_s.substr(4)), "name": "", "role_title": ""}
 	return {"kind": "act", "ref_id": key_s.trim_prefix("act:"), "name": "", "role_title": ""}
@@ -602,12 +640,16 @@ func _ensure_session_for_open(key_s: String, menu: Dictionary) -> void:
 		"role_title": str(prof.get("role_title", "")),
 	}
 	var existed: bool = _session_for_key(key_s).size() > 0
-	if not existed:
-		_store_archive_item(key_s, {"kind": "sys", "text": "第 %d 天  ·  你们现在可以开始聊天了" % Society.day})
-	else:
-		_store_archive_item(key_s, {"kind": "sys", "text": "—— 第 %d 天 · 继续之前的聊天 ——" % Society.day})
-	var g_pron: String = str(prof.get("pronoun", "他"))
-	_store_archive_item(key_s, {"kind": "npc", "text": BioLibrary.pronoun_text(str(menu.get("greeting", "……")), g_pron)})
+	# 同一天反复关闭再打开同一个人聊天：像微信一样原样回到会话，不再重刷问候与分隔线；跨天才插新问候
+	var same_day_opened: bool = existed and int(_last_greet_day_by_key.get(key_s, -99999)) == int(Society.day)
+	if not same_day_opened:
+		if not existed:
+			_store_archive_item(key_s, {"kind": "sys", "text": "第 %d 天  ·  你们现在可以开始聊天了" % Society.day})
+		else:
+			_store_archive_item(key_s, {"kind": "sys", "text": "—— 第 %d 天 · 继续之前的聊天 ——" % Society.day})
+		var g_pron: String = str(prof.get("pronoun", "他"))
+		_store_archive_item(key_s, {"kind": "npc", "text": BioLibrary.pronoun_text(str(menu.get("greeting", "……")), g_pron)})
+	_last_greet_day_by_key[key_s] = int(Society.day)
 
 
 func _current_session() -> Array:
@@ -825,7 +867,9 @@ func _make_chat_row(msg: Dictionary, prof: Dictionary, chat_inner_w: float, show
 	else:
 		tail.polygon = PackedVector2Array([Vector2(0.5, 13), Vector2(-7, 20), Vector2(0.5, 27)])
 
-	var name_s: String = str(prof.get("name", "街坊"))
+	var sender_name_s: String = str(msg.get("sender_name", ""))
+	var is_group_npc: bool = kind_s == "npc" and (str(msg.get("sender", "")) != "" or sender_name_s != "")
+	var name_s: String = sender_name_s if (is_group_npc and sender_name_s != "") else str(prof.get("name", "街坊"))
 	var first_ch: String = name_s.substr(0, 1) if name_s.length() > 0 else "友"
 	if is_me:
 		var sp := Control.new()
@@ -838,7 +882,16 @@ func _make_chat_row(msg: Dictionary, prof: Dictionary, chat_inner_w: float, show
 		tail.position = Vector2(bw, 0)
 	else:
 		row.add_child(_wx_avatar_panel(first_ch, _npc_avatar_color(name_s)))
-		row.add_child(bub)
+		if is_group_npc:
+			var gcol := VBoxContainer.new()
+			gcol.add_theme_constant_override("separation", 4)
+			gcol.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			gcol.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			gcol.add_child(_wx_lbl(name_s, 15, WX_SUB, false))
+			gcol.add_child(bub)
+			row.add_child(gcol)
+		else:
+			row.add_child(bub)
 		var sp2 := Control.new()
 		sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -877,13 +930,28 @@ func _build_wechat_talk_layout(menu: Dictionary) -> void:
 	title_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	title_v.add_theme_constant_override("separation", 2)
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var nm_l := _wx_lbl(str(prof.get("name", "街坊")), 26, WX_TEXT, false)
+	var nm_txt_s: String = str(prof.get("name", "街坊"))
+	var sub_s: String = "%s · %d 岁" % [str(prof.get("role_title", "")), int(prof.get("age", 30))]
+	var sub_tip_s: String = ""
+	if group_mode:
+		var gdef_h: Dictionary = GroupLogic.group_defs().get(_group_id, {}) as Dictionary
+		var gtitle_h: String = str(gdef_h.get("title", prof.get("name", "群聊")))
+		var ms_h: Array[String] = GroupLogic.member_ids_of(_group_id, Society.actors)
+		var nm_parts := PackedStringArray()
+		for aid_h in ms_h:
+			nm_parts.append(str((Society.actors[aid_h] as Dictionary).get("name", aid_h)))
+		nm_txt_s = "%s（%d）" % [gtitle_h, ms_h.size() + 1]
+		sub_s = "群聊 · " + "、".join(nm_parts) + " 和你"
+		sub_tip_s = "群成员：" + "、".join(nm_parts) + "、你"
+	var nm_l := _wx_lbl(nm_txt_s, 26, WX_TEXT, false)
 	nm_l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	title_v.add_child(nm_l)
-	var sub_s: String = "%s · %d 岁" % [str(prof.get("role_title", "")), int(prof.get("age", 30))]
 	var sub_l := _wx_lbl(sub_s, 16, WX_SUB, false)
 	sub_l.custom_minimum_size = Vector2(200, 0)
 	sub_l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if sub_tip_s != "":
+		sub_l.tooltip_text = sub_tip_s
+		sub_l.mouse_filter = Control.MOUSE_FILTER_PASS
 	title_v.add_child(sub_l)
 	top_h.add_child(title_v)
 
@@ -894,15 +962,22 @@ func _build_wechat_talk_layout(menu: Dictionary) -> void:
 	var rel_txt: String = "好感 %d · 信任 %d" % [int(prof.get("affinity", 0)), int(prof.get("trust", 0))]
 	if external_mode:
 		rel_txt = "好感 %d / 100" % int(clampf(float(prof.get("trust", 0)), 0.0, 100.0))
+	if group_mode:
+		rel_txt = "群聊讨论中"
 	var rel_l := _wx_lbl(rel_txt, 17, Color(0.18, 0.48, 0.74, 1.0), false)
 	rel_l.custom_minimum_size = Vector2(min_w_for_label(rel_txt, 17) + 10.0, 0)
 	rel_pill.add_child(rel_l)
 	top_h.add_child(rel_pill)
 
 	top_h.add_child(_wx_btn("聊天列表", _toggle_chat_sidebar, 118, 46, "accent_tint" if _chat_sidebar_open else "plain", 19))
+	if not group_mode:
+		var gb := _wx_btn("群聊", _on_group_toolbar_clicked, 92, 46, "plain", 19)
+		gb.tooltip_text = "拉大家进群一起聊，或打开已有的邻里群"
+		top_h.add_child(gb)
 	top_h.add_child(_wx_btn("复制记录", func() -> void: _copy_transcript_action(false, talk_panel), 118, 46, "plain", 19))
-	top_h.add_child(_wx_btn("档案", _toggle_profile_drawer, 96, 46, "accent_tint" if _drawer_open else "plain", 19))
-	top_h.add_child(_wx_btn("长篇人物传记", func() -> void: _bio_view = true; _page_cache_key = ""; refresh_talk(_last_menu), 180, 46, "plain", 19))
+	if not group_mode:
+		top_h.add_child(_wx_btn("档案", _toggle_profile_drawer, 96, 46, "accent_tint" if _drawer_open else "plain", 19))
+		top_h.add_child(_wx_btn("长篇人物传记", func() -> void: _bio_view = true; _page_cache_key = ""; refresh_talk(_last_menu), 180, 46, "plain", 19))
 	# 保留精确文案供测试与快捷键契约查找
 	top_h.add_child(_wx_btn("关闭 (Esc)", close_dialogs, 168, 46, "plain", 19))
 
@@ -1006,7 +1081,7 @@ func _build_wechat_talk_layout(menu: Dictionary) -> void:
 	in_row.add_child(plus_b)
 
 	_chat_input = LineEdit.new()
-	_chat_input.placeholder_text = "打字发消息（Enter 发送 · Esc 先退出输入）"
+	_chat_input.placeholder_text = "在群里发消息，大家会一起接话（Enter 发送 · Esc 先退出输入）" if group_mode else "打字发消息（Enter 发送 · Esc 先退出输入）"
 	_chat_input.custom_minimum_size = Vector2(0, 52)
 	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chat_input.add_theme_font_override("font", _cf())
@@ -1159,6 +1234,12 @@ func _npc_node_for_chat() -> Node:
 func _roster_all_people() -> Array:
 	var entries: Array = []
 	var seen: Dictionary = {}
+	var gdefs_r: Dictionary = GroupLogic.group_defs()
+	for gid_r in gdefs_r.keys():
+		var gd_r: Dictionary = gdefs_r[str(gid_r)] as Dictionary
+		var gk_r: String = GroupLogic.group_key(str(gid_r))
+		entries.append({"key": gk_r, "kind": "group", "ref_id": str(gid_r), "name": str(gd_r["name"]), "sub": "群聊 · 多人一起讨论"})
+		seen[gk_r] = true
 	for aid in (Society.actors as Dictionary).keys():
 		var a: Dictionary = Society.actors[aid] as Dictionary
 		var aid_s: String = str(aid)
@@ -1245,7 +1326,12 @@ func _rebuild_sidebar_rows() -> void:
 				var mm: Dictionary = msgs[mi] as Dictionary
 				if str(mm.get("kind", "")) != "sys":
 					var txt_p: String = str(mm.get("text", "")).replace("\n", " ")
-					preview_s = ("我：" if str(mm.get("kind", "")) == "me" else "") + txt_p
+					var who_p: String = ""
+					if str(mm.get("kind", "")) == "me":
+						who_p = "我："
+					elif str(mm.get("sender_name", "")) != "":
+						who_p = str(mm["sender_name"]) + "："
+					preview_s = who_p + txt_p
 					break
 		if _chat_filter_mode == "chatted" and not chatted:
 			continue
@@ -1266,8 +1352,12 @@ func _rebuild_sidebar_rows() -> void:
 		return str(a["name"]) < str(b["name"])
 	)
 
+	for row_g in enriched:
+		if str((row_g as Dictionary)["kind"]) == "group":
+			_chat_side_list_v.add_child(_make_side_row(row_g as Dictionary))
 	for row_d in enriched:
-		_chat_side_list_v.add_child(_make_side_row(row_d as Dictionary))
+		if str((row_d as Dictionary)["kind"]) != "group":
+			_chat_side_list_v.add_child(_make_side_row(row_d as Dictionary))
 
 
 func _make_side_row(d: Dictionary) -> Button:
@@ -1290,9 +1380,9 @@ func _make_side_row(d: Dictionary) -> Button:
 	av.position = Vector2(9, 11)
 	av.size = Vector2(46, 46)
 	av.custom_minimum_size = Vector2(46, 46)
-	av.add_theme_stylebox_override("panel", _wx_box(_npc_avatar_color(name_s), 8, 2))
+	av.add_theme_stylebox_override("panel", _wx_box(Color(0.44, 0.70, 0.92, 1.0) if kind_s == "group" else _npc_avatar_color(name_s), 8, 2))
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var av_l := _wx_lbl(name_s.substr(0, 1), 21, Color(1, 1, 1, 1), false)
+	var av_l := _wx_lbl("群" if kind_s == "group" else name_s.substr(0, 1), 21, Color(1, 1, 1, 1), false)
 	av_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	av_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	av.add_child(av_l)
@@ -1339,6 +1429,12 @@ func _on_sidebar_pick(key_s: String, kind_s: String, ref_v: Variant) -> void:
 	if key_s == _chat_key:
 		return
 	_chat_sidebar_open = true
+	if kind_s == "group":
+		open_group_chat(str(ref_v))
+		var host_g: Node = _find_society_ui_host()
+		if host_g != null and host_g.has_method("_sync_modal"):
+			host_g.call("_sync_modal")
+		return
 	var host: Node = _find_society_ui_host()
 	if host != null:
 		if kind_s == "act":
@@ -1566,7 +1662,7 @@ func _format_chat_transcript(include_sys: bool) -> String:
 	var prof: Dictionary = (_last_menu.get("profile", {}) as Dictionary)
 	var name_s: String = str(prof.get("name", "对方"))
 	var lines := PackedStringArray()
-	lines.append("与 %s 的聊天记录（截至第 %d 天）" % [name_s, Society.day])
+	lines.append(("群聊「%s」的聊天记录（截至第 %d 天）" % [name_s, Society.day]) if group_mode else ("与 %s 的聊天记录（截至第 %d 天）" % [name_s, Society.day]))
 	for m_it in _current_session():
 		var md: Dictionary = m_it as Dictionary
 		var kind_s: String = str(md.get("kind", ""))
@@ -1579,7 +1675,8 @@ func _format_chat_transcript(include_sys: bool) -> String:
 		if kind_s == "me":
 			lines.append(t_prefix + "我：" + txt_s)
 		elif kind_s == "npc":
-			lines.append(t_prefix + name_s + "：" + txt_s)
+			var who_n: String = str(md.get("sender_name", "")) if str(md.get("sender_name", "")) != "" else name_s
+			lines.append(t_prefix + who_n + "：" + txt_s)
 		elif include_sys:
 			lines.append(t_prefix + "（" + txt_s + "）")
 	return "\n".join(lines)
@@ -1626,6 +1723,19 @@ func _rebuild_chat_opts() -> void:
 	for c in _chat_opts_flow.get_children():
 		_chat_opts_flow.remove_child(c)
 		c.queue_free()
+
+	if group_mode:
+		var gdef_o: Dictionary = GroupLogic.group_defs().get(_group_id, {}) as Dictionary
+		for q_it in ((gdef_o.get("quick", []) as Array)):
+			var qd: Dictionary = q_it as Dictionary
+			var qlbl: String = str(qd["label"])
+			var qsay: String = str(qd["say"])
+			var qbtn := _wx_btn(qlbl, func() -> void: _send_group_quick(qsay), _chip_width_for(qlbl), 46, "white_chip", 19)
+			qbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			_chat_opts_flow.add_child(qbtn)
+		if _chat_status_lbl != null and is_instance_valid(_chat_status_lbl):
+			_chat_status_lbl.text = _status_line_text(_last_menu)
+		return
 
 	if _promise_mode:
 		for po in Society.promise_offers(_talk_actor_id):
@@ -1768,6 +1878,12 @@ func _populate_profile_drawer(prof: Dictionary) -> void:
 
 	v.add_child(_drawer_card("① 最操心的事", str(prof.get("care", ""))))
 	v.add_child(_drawer_card("② 对你的印象", str(prof.get("impression", ""))))
+	var h_addr_s: String = _res_address_for_key(_chat_key)
+	if h_addr_s != "":
+		v.add_child(_drawer_card("住所门牌 · 现在状态", h_addr_s + "\n现在：" + _res_status_for_key(_chat_key)))
+		var go_home_b := _wx_btn("去他家门口看看（传送到单元门前）", _teleport_to_current_home, 0, 50, "accent_tint", 18)
+		go_home_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(go_home_b)
 	v.add_child(_drawer_card("人际与性格底色", str(prof.get("social", "")) + "\n" + str(prof.get("trait_hint", "")) + "\n底线：" + str(prof.get("bottom_line", ""))))
 
 	var sec_lines := PackedStringArray()
@@ -1810,6 +1926,213 @@ func _on_promise_clicked(pid_s: String) -> void:
 	_last_menu = Society.talk_menu(_talk_actor_id)
 	_emit_game_action_reply(_talk_feedback, [])
 	_rebuild_chat_opts()
+
+
+# ---------------- 住宅单元门拜访面板与家门口导航 ----------------
+
+func _find_residence_world() -> Node:
+	var cur: Node = get_parent()
+	var steps: int = 0
+	while cur != null and steps < 8:
+		var direct: Node = cur.get_node_or_null("ResidenceWorld")
+		if direct != null:
+			return direct
+		cur = cur.get_parent()
+		steps += 1
+	var cs: Node = get_tree().current_scene
+	if cs != null:
+		return cs.get_node_or_null("ResidenceWorld")
+	return null
+
+
+func _res_address_for_key(key_s: String) -> String:
+	var rw: Node = _find_residence_world()
+	if rw != null and rw.has_method("address_for_person"):
+		return str(rw.call("address_for_person", key_s))
+	return ""
+
+
+func _res_status_for_key(key_s: String) -> String:
+	var rw: Node = _find_residence_world()
+	if rw != null and rw.has_method("person_status_text"):
+		return str(rw.call("person_status_text", key_s))
+	return ""
+
+
+func _teleport_to_current_home() -> void:
+	var rw: Node = _find_residence_world()
+	if rw == null or _chat_key == "":
+		return
+	var u: Dictionary = rw.call("unit_for_person", _chat_key) as Dictionary
+	if u.is_empty():
+		return
+	var b: Dictionary = (rw.get("registry") as RefCounted).buildings.get(str(u["building_id"]), {}) as Dictionary if rw.get("registry") != null else {}
+	var out_d: Vector2 = (b.get("out_dir", Vector2(1, 0)) as Vector2) if not b.is_empty() else Vector2(1, 0)
+	var dp: Vector2 = u["door_pos"] as Vector2
+	# 站在门外约 3 米处面向单元门
+	var npc_n: Node = _npc_node_for_chat()
+	var stand2: Vector2 = dp + out_d * 1.8
+	if npc_n != null and npc_n.has_method("_free_spot_near_local"):
+		stand2 = npc_n.call("_free_spot_near_local", stand2, 2.5) as Vector2
+	var din: Vector2 = u["door_in"] as Vector2
+	close_dialogs()
+	GameState.set_view(GameState.ViewMode.FP)
+	GameState.set_inspector_open(false)
+	var player_n: Node = null
+	if get_tree().current_scene != null:
+		player_n = get_tree().current_scene.get_node_or_null("Player")
+	if player_n == null:
+		var found_n: Array[Node] = get_tree().root.find_children("Player", "", true, false)
+		for fn in found_n:
+			if fn is Node3D and fn.has_method("teleport_to"):
+				player_n = fn
+				break
+	if player_n != null and player_n.has_method("teleport_to"):
+		player_n.call("teleport_to", Vector3(stand2.x, Config.GROUND_Y + 0.05, stand2.y), Vector3(din.x, Config.GROUND_Y + 1.35, din.y))
+	_recapture_after_teleport.call_deferred()
+
+
+func _recapture_after_teleport() -> void:
+	if GameState.view_mode == GameState.ViewMode.FP and not GameState.society_modal_open and not GameState.inspector_open and not GameState.dialog_active:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func append_context_notice(text_s: String) -> void:
+	_append_chat_msg("sys", text_s)
+
+
+func open_residence_visit(building_id: String) -> void:
+	var rw: Node = _find_residence_world()
+	if rw == null or not rw.has_method("build_entrance_info"):
+		return
+	var info: Dictionary = rw.call("build_entrance_info", building_id) as Dictionary
+	if info.is_empty():
+		return
+	_bio_view = false
+	if talk_panel != null:
+		talk_panel.visible = false
+	if meeting_panel != null:
+		meeting_panel.visible = false
+	if visit_panel != null and is_instance_valid(visit_panel):
+		remove_child(visit_panel)
+		visit_panel.queue_free()
+	visit_panel = PanelContainer.new()
+	visit_panel.name = "ResidenceVisitPanel"
+	visit_panel.anchor_left = 0.5
+	visit_panel.anchor_right = 0.5
+	visit_panel.anchor_top = 0.5
+	visit_panel.anchor_bottom = 0.5
+	visit_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	visit_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	visit_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	visit_panel.add_theme_stylebox_override("panel", _wx_box(Color(0.97, 0.985, 1.0, 1.0), 12, 20, Color(0.64, 0.80, 0.94, 1.0), 2))
+	place_panels()
+	add_child(visit_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	visit_panel.add_child(v)
+	var top_h := HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 12)
+	v.add_child(top_h)
+	var title_l := _wx_lbl("%s · 敲门拜访" % str(info["label"]), 28, WX_TEXT, false)
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_h.add_child(title_l)
+	top_h.add_child(_wx_btn("关闭 (Esc)", close_dialogs, 168, 48, "plain", 20))
+
+	var n_units: int = (info["units"] as Array).size()
+	v.add_child(_wx_lbl("本楼/本院共 %d 户登记住户 · 楼下门牌实时显示谁在家（上门拜访不瞬移人，住户会亲自开门应答）" % n_units, 17, WX_SUB, true))
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(_scroll_holder(scroll))
+	(scroll.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lv := VBoxContainer.new()
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.add_theme_constant_override("separation", 10)
+	scroll.add_child(lv)
+
+	for u_it in (info["units"] as Array):
+		var ud: Dictionary = u_it as Dictionary
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _wx_box(Color(1, 1, 1, 1), 9, 14, Color(0.80, 0.89, 0.96, 1.0), 1))
+		lv.add_child(card)
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 14)
+		card.add_child(ch)
+		var code_l := _wx_lbl(str(ud["code"]), 24, Color(0.18, 0.45, 0.72, 1.0), false)
+		code_l.custom_minimum_size = Vector2(120, 0)
+		code_l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		ch.add_child(code_l)
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 3)
+		ch.add_child(info_v)
+		info_v.add_child(_wx_lbl("%s  ·  第 %d 楼" % [str(ud["names"]), int(ud["floor"])], 21, WX_TEXT, false))
+		var status_s: String = "有人在家" if bool(ud["any_home"]) else "此刻无人在家"
+		info_v.add_child(_wx_lbl(status_s, 16, Color(0.18, 0.58, 0.40, 1.0) if bool(ud["any_home"]) else WX_SUB, false))
+		var unit_cpy: Dictionary = ud.duplicate()
+		var info_cpy: Dictionary = info.duplicate()
+		var act_b := _wx_btn("敲门拜访" if bool(ud["any_home"]) else "敲门看看", func() -> void: _on_visit_unit_knock(info_cpy, unit_cpy), 168, 54, "accent_tint" if bool(ud["any_home"]) else "plain", 20)
+		act_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		act_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ch.add_child(act_b)
+
+	_visit_msg_lbl = _wx_lbl("提示：一楼住户听到敲门会开门迎客；楼上住户会通过门铃/屋内传话回应。", 16, WX_SUB, true)
+	v.add_child(_visit_msg_lbl)
+	visit_panel.visible = true
+	place_panels()
+
+
+func _on_visit_unit_knock(info: Dictionary, unit_row: Dictionary) -> void:
+	if not bool(unit_row.get("any_home", false)):
+		var tips := PackedStringArray()
+		for r_it in (unit_row.get("residents", []) as Array):
+			var rd: Dictionary = r_it as Dictionary
+			var rw: Node = _find_residence_world()
+			var st_txt: String = str(rw.call("person_status_text", str(rd["key"]))) if rw != null else "外出"
+			tips.append("%s 现在%s" % [str(rd["name"]), st_txt if st_txt != "在家" else "不在家"])
+		if _visit_msg_lbl != null and is_instance_valid(_visit_msg_lbl):
+			_visit_msg_lbl.text = "你敲了敲 %s 的门，屋里没人应。%s。" % [str(unit_row["code"]), "；".join(tips)]
+		return
+
+	# 选一位在家的住户应答（多人同住时先由第一位在家的主人开门）
+	var chosen: Dictionary = {}
+	for r_it2 in (unit_row.get("residents", []) as Array):
+		var rd2: Dictionary = r_it2 as Dictionary
+		if bool(rd2.get("home", false)):
+			chosen = rd2
+			break
+	if chosen.is_empty():
+		return
+
+	if visit_panel != null and is_instance_valid(visit_panel):
+		visit_panel.visible = false
+	var rw: Node = _find_residence_world()
+	var door_came: bool = bool(rw.call("summon_home_guest", str(chosen["key"]), str(unit_row["unit_id"]))) if rw != null else false
+	var kind_s: String = str(chosen["kind"])
+	var ref_v: Variant = chosen["ref_id"]
+	var host: Node = _find_society_ui_host()
+	if kind_s == "cit":
+		var cid_i: int = int(ref_v)
+		if host != null:
+			host.call("open_citizen", cid_i)
+		else:
+			var npc_o: Node = _npc_node_for_chat()
+			if npc_o != null:
+				open_external(cid_i, Callable(npc_o, "get_citizen_talk_menu"), Callable(npc_o, "citizen_talk_action"))
+	else:
+		var aid_s: String = str(ref_v)
+		if host != null:
+			host.call("open_talk", aid_s)
+		else:
+			open_talk(aid_s)
+	if door_came:
+		append_context_notice("你敲响了 %s 的门，%s 听到后出门给你开了门（聊完就回屋）。" % [str(unit_row["label"]), str(chosen["name"])])
+	else:
+		append_context_notice("你在单元门旁按了 %s 的门铃，%s 正在 %d 楼家中，隔着门和你聊了起来。" % [str(unit_row["code"]), str(chosen["name"]), int(unit_row["floor"])])
 
 
 func _on_talk_opt_clicked(oid_s: String) -> void:
@@ -1879,9 +2202,12 @@ func _acquire_talk_hold_for_citizen(index: int) -> void:
 	_release_talk_hold()
 	if external_menu_cb.is_valid():
 		var obj: Object = external_menu_cb.get_object()
-		if obj != null and is_instance_valid(obj) and obj.has_method("set_player_talk_hold"):
-			obj.call("set_player_talk_hold", index)
-			_held_npc_obj = obj
+		if obj != null and is_instance_valid(obj):
+			if obj.has_method("ensure_citizen_visible_for_chat"):
+				obj.call("ensure_citizen_visible_for_chat", index)
+			if obj.has_method("set_player_talk_hold"):
+				obj.call("set_player_talk_hold", index)
+				_held_npc_obj = obj
 
 
 func _chat_api_key() -> String:
@@ -1899,13 +2225,541 @@ func _send_free_text() -> void:
 	if txt_s == "":
 		return
 	_chat_input.text = ""
-	_append_chat_msg("me", txt_s)
-	var req_key: String = _chat_key
 	_refocus_input_later()
+	if group_mode:
+		_send_group_text(_group_id, txt_s)
+		return
+	_append_chat_msg("me", txt_s)
+	if GroupLogic.is_group_meet_intent(txt_s):
+		var aid_cur: String = _talk_actor_id if _chat_key.begins_with("act:") else ""
+		var gid_t: String = GroupLogic.resolve_group_for_actor(aid_cur)
+		var opener_nm: String = str((_last_menu.get("profile", {}) as Dictionary).get("name", "街坊"))
+		_append_chat_msg("npc", _make_group_invite_ack(opener_nm, gid_t))
+		open_group_chat(gid_t, opener_nm, txt_s)
+		return
+	var req_key: String = _chat_key
 	if _llm_chat_enabled and _chat_api_key() != "":
 		_start_llm_chat_reply(req_key, txt_s)
 	else:
 		_append_chat_msg("npc", _make_local_fallback_reply(txt_s))
+
+
+# ======================= 多人微信群聊 =======================
+
+func _group_info(gid: String) -> Dictionary:
+	var gdef: Dictionary = GroupLogic.group_defs().get(gid, {}) as Dictionary
+	return {"kind": "group", "ref_id": gid, "name": str(gdef.get("name", "邻里群")), "role_title": "群聊"}
+
+
+func _make_group_invite_ack(opener_nm: String, gid: String) -> String:
+	var pool: Array = []
+	if gid == "six_group":
+		pool = [
+			"行，我把六号楼那几位业主都拉进一个群里，有啥话咱群里敞开了说。",
+			"成，我去群里喊一嗓子，省得你一家家敲门跑断腿。",
+			"可以，拉群这个法子快。我把赵姨、老刘他们都叫上，你自己跟大家说。",
+		]
+	else:
+		pool = [
+			"成嘞，我把左邻右舍都拉进群，咱一块儿在群里说说。",
+			"这主意好，一个群里说比挨个传话强，我去把大伙儿喊进来。",
+		]
+	return str(pool[posmod(Society.day + opener_nm.hash(), pool.size())])
+
+
+func _on_group_toolbar_clicked() -> void:
+	if _group_popup != null and is_instance_valid(_group_popup):
+		_group_popup.queue_free()
+	_group_popup = PopupMenu.new()
+	_group_popup.add_theme_font_override("font", _cf())
+	_group_popup.add_theme_font_size_override("font_size", 19)
+	add_child(_group_popup)
+	var defs: Dictionary = GroupLogic.group_defs()
+	var order_g: Array = defs.keys()
+	for i in range(order_g.size()):
+		var gd: Dictionary = defs[str(order_g[i])] as Dictionary
+		var label_g: String = "%s（%d 人）" % [str(gd["title"]), (gd["members"] as Array).size() + 1]
+		_group_popup.add_item(label_g, i)
+	_group_popup.id_pressed.connect(func(id_v: int) -> void:
+		if id_v >= 0 and id_v < order_g.size():
+			open_group_chat(str(order_g[id_v]))
+	)
+	_group_popup.popup(Rect2i(Vector2i(int(get_global_mouse_position().x), int(get_global_mouse_position().y)), Vector2i(380, 0)))
+
+
+func open_group_chat(group_id: String, opener_name: String = "", auto_discuss_text: String = "") -> void:
+	var defs: Dictionary = GroupLogic.group_defs()
+	if not defs.has(group_id):
+		return
+	group_mode = true
+	_group_id = group_id
+	_talk_actor_id = ""
+	external_mode = false
+	_bio_view = false
+	_promise_mode = false
+	_drawer_open = false
+	_plus_panel_open = true
+	_talk_feedback = ""
+	_talk_trace = []
+	_release_talk_hold()
+	if talk_panel == null:
+		_build_talk_shell()
+	talk_panel.visible = true
+	if meeting_panel != null:
+		meeting_panel.visible = false
+	var gdef: Dictionary = defs[group_id] as Dictionary
+	_last_menu = {
+		"profile": {"name": str(gdef.get("title", gdef.get("name", "群聊"))), "role_title": "群聊", "mood": "热闹"},
+		"options": [],
+		"footer_text": "群聊 · 大家在群里自由接话，点谁的名谁优先回 · 记录随存档保留",
+	}
+	_ensure_group_session(group_id, opener_name)
+	refresh_talk(_last_menu)
+	GameState.society_modal_open = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_scroll_chat_bottom.call_deferred()
+	if auto_discuss_text.strip_edges() != "":
+		_append_chat_msg("me", auto_discuss_text.strip_edges())
+		_start_group_round(group_id, auto_discuss_text.strip_edges())
+
+
+func _ensure_group_session(gid: String, opener_name: String) -> void:
+	_chat_key = GroupLogic.group_key(gid)
+	_chat_info_cache[_chat_key] = _group_info(gid)
+	var sess: Array = _session_for_key(_chat_key)
+	var gdef: Dictionary = GroupLogic.group_defs().get(gid, {}) as Dictionary
+	var ms: Array[String] = GroupLogic.member_ids_of(gid, Society.actors)
+	var nm_all := PackedStringArray()
+	var nm_other := PackedStringArray()
+	for aid in ms:
+		var n_s: String = str((Society.actors[aid] as Dictionary).get("name", aid))
+		nm_all.append(n_s)
+		if n_s != opener_name:
+			nm_other.append(n_s)
+	if sess.is_empty():
+		_store_archive_item(_chat_key, {"kind": "sys", "text": "第 %d 天 · 欢迎来到「%s」" % [Society.day, str(gdef.get("title", gdef.get("name", "群聊")))]})
+		var invite_s: String = ""
+		if opener_name != "":
+			invite_s = "%s 邀请 %s 加入了群聊（共 %d 位街坊 + 你）" % [opener_name, "、".join(nm_other), ms.size()]
+		else:
+			invite_s = "你加入了群聊，群里有：%s（共 %d 位街坊 + 你）" % ["、".join(nm_all), ms.size()]
+		_store_archive_item(_chat_key, {"kind": "sys", "text": invite_s})
+	elif opener_name != "":
+		_store_archive_item(_chat_key, {"kind": "sys", "text": "%s 把大家招呼到群里接着商量。" % opener_name})
+
+
+func _send_group_quick(say_text: String) -> void:
+	if _group_id == "" or say_text.strip_edges() == "":
+		return
+	_send_group_text(_group_id, say_text.strip_edges())
+	_refocus_input_later()
+
+
+func _send_group_text(gid: String, txt_s: String) -> void:
+	var t: String = txt_s.strip_edges()
+	if t == "" or gid == "":
+		return
+	_append_chat_msg("me", t)
+	_start_group_round(gid, t)
+
+
+func _remove_thinking_row(tr: Variant) -> void:
+	if tr is Control and is_instance_valid(tr as Control):
+		var tc: Control = tr as Control
+		_chat_thinking_nodes.erase(tc)
+		if tc.get_parent() != null:
+			tc.get_parent().remove_child(tc)
+		tc.queue_free()
+
+
+func _start_group_round(gid: String, user_text: String) -> void:
+	if bool(_group_busy.get(gid, false)):
+		var prev_q: String = str(_group_queued.get(gid, ""))
+		_group_queued[gid] = (prev_q + "；" + user_text) if prev_q != "" else user_text
+		return
+	_group_busy[gid] = true
+	var gkey: String = GroupLogic.group_key(gid)
+	var sess_all: Array = _session_for_key(gkey)
+	var speakers: Array[String] = GroupLogic.pick_speakers(gid, user_text, Society.actors, Society.day * 31 + sess_all.size())
+	var view_now: bool = group_mode and _chat_key == gkey and talk_panel != null and talk_panel.visible and not _bio_view and _chat_list_v != null and is_instance_valid(_chat_list_v)
+	var think_row: Control = null
+	if view_now:
+		var sp_names := PackedStringArray()
+		for s_a in speakers.slice(0, mini(2, speakers.size())):
+			sp_names.append(str((Society.actors.get(str(s_a), {}) as Dictionary).get("name", "街坊")))
+		var hint_s: String = ("、".join(sp_names) + " 正在打字…") if not sp_names.is_empty() else "群里正在打字…"
+		think_row = _make_typing_indicator({"name": sp_names[0] if not sp_names.is_empty() else "群"}, hint_s)
+		_chat_list_v.add_child(think_row)
+		_chat_thinking_nodes.append(think_row)
+		_scroll_chat_bottom.call_deferred()
+
+	if _llm_chat_enabled and _chat_api_key() != "":
+		var http := HTTPRequest.new()
+		http.timeout = 60.0
+		add_child(http)
+		http.set_meta("group_id", gid)
+		http.set_meta("speakers", speakers)
+		http.set_meta("user_text", user_text)
+		http.set_meta("think_ref", think_row)
+		http.request_completed.connect(_on_group_llm_done.bind(http))
+		var sys_p: String = _build_group_sys_prompt(gid, speakers)
+		var user_p: String = _build_group_user_prompt(gid, user_text)
+		var model_s: String = OS.get_environment("BIO_LLM_MODEL").strip_edges()
+		if model_s == "":
+			model_s = "k3.2-flash"
+		var body_d: Dictionary = {
+			"model": model_s,
+			"messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": user_p}],
+			"max_tokens": 6144,
+			"temperature": 1.0,
+		}
+		var err: int = http.request(
+			"https://api.kimi.com/coding/v1/chat/completions",
+			PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + _chat_api_key()]),
+			HTTPClient.METHOD_POST, JSON.stringify(body_d))
+		if err != OK:
+			print("[GroupChatLLM] request start error err=%d" % err)
+			_remove_thinking_row(think_row)
+			http.queue_free()
+			_deliver_group_items_async(gid, GroupLogic.make_offline_replies(gid, user_text, speakers, Society.actors, _group_offline_ctx(gid)), null)
+	else:
+		_deliver_group_items_async(gid, GroupLogic.make_offline_replies(gid, user_text, speakers, Society.actors, _group_offline_ctx(gid)), think_row)
+
+
+func _group_offline_ctx(gid: String, extra_texts: Array = []) -> Dictionary:
+	var codes: Dictionary = {}
+	var rw: Node = _find_residence_world()
+	var ms: Array[String] = GroupLogic.member_ids_of(gid, Society.actors)
+	if rw != null and rw.has_method("unit_for_person"):
+		for aid_c in ms:
+			var uu: Dictionary = rw.call("unit_for_person", "act:" + aid_c) as Dictionary
+			if not uu.is_empty():
+				codes[aid_c] = str(uu.get("code", ""))
+	var r_texts: Array = []
+	var sess: Array = _session_for_key(GroupLogic.group_key(gid))
+	for i in range(maxi(0, sess.size() - 24), sess.size()):
+		var md: Dictionary = sess[i] as Dictionary
+		if str(md.get("kind", "")) == "npc":
+			r_texts.append(str(md.get("text", "")))
+	for et in extra_texts:
+		r_texts.append(str(et))
+	return {"unit_codes": codes, "recent_texts": r_texts, "flags": Society.flags}
+
+
+func _group_flags_summary() -> String:
+	return "区级25万补贴申报【%s】、第三方隔音采光报告【%s】、低层分摊优化【%s】、公示明白纸【%s】" % [
+		("已办好" if bool(Society.flags.get("eg_subsidy_secured", false)) else "未办"),
+		("已出报告" if bool(Society.flags.get("eg_acoustic_done", false)) else "未做"),
+		("已调整" if bool(Society.flags.get("eg_share_tuned", false)) else "未调"),
+		("已公示" if bool(Society.flags.get("eg_legal_posted", false)) else "未公示"),
+	]
+
+
+func _build_group_sys_prompt(gid: String, speakers: Array) -> String:
+	var gdef: Dictionary = GroupLogic.group_defs().get(gid, {}) as Dictionary
+	var ms: Array[String] = GroupLogic.member_ids_of(gid, Society.actors)
+	var p_lines := PackedStringArray()
+	for aid in ms:
+		var bio: Dictionary = BioLibrary.base_bio_for_key("named:" + aid)
+		var b2: Dictionary = bio.duplicate()
+		b2["speech_style"] = _strip_catchphrase_examples(str(bio.get("speech_style", "")))
+		p_lines.append(GroupLogic.build_persona_line(aid, Society.actors, b2))
+	var sp_txt := PackedStringArray()
+	for s_it in speakers:
+		var aid_s: String = str(s_it)
+		sp_txt.append("%s(%s)" % [str((Society.actors.get(aid_s, {}) as Dictionary).get("name", aid_s)), aid_s])
+	var scene_facts_s: String = "这是一个邻里闲聊群，大家聊镇上的日常、生意、邻里关系和最近的新鲜事，各人站在各自身份说话。"
+	if str(gdef.get("scene", "")) == "elevator":
+		scene_facts_s = "这是六号楼邻里群，群里都是六号楼业主。硬事实：六号楼是 6 层老楼，登记 8 户（101李叔、102赵姨、201小陈、301刘老师、401王医生、402孙姐、501张奶奶、601小周），不是 12 户；表决按民法典双口径（面积与人数双 2/3 参与，参与者中双 3/4 同意，8 户人头粗算至少 6 户参与、其中至少 5 户同意）。镇上实事进度（实事与口头承诺分开）：" + _group_flags_summary() + "。已办好的实事就是真办好了，不用再嚷嚷着要报告原件；只嘴上答应而实事没办的，可以口语点一句『镇上办下来我去公示栏看』，点到为止。"
+
+	return (
+		"你在写一个非常真实的微信群「%s」的聊天片段。玩家是咱们镇管事的主任（在群里就是你的一个群友），群里有下面这些人，每人性格、利益、顾虑、语气都不同。\n"
+		+ "【群成员人设与当下立场】\n%s\n"
+		+ "【群与镇上的硬事实】%s\n"
+		+ "【本轮群聊规则（严格遵守）】\n"
+		+ "1. 你要写出好几个人你一言我一语、互相接话的微信群质感：有人直接回答玩家，有人接/呛上一个人的话头，有人插一句家常吐槽或小幽默。不要每个人都只对着玩家表决心。\n"
+		+ "2. 优先让本轮候选发言成员开口：%s（aid 为括号里英文 id）。从中选 2～3 人自然先后发言（玩家点名谁就必须让谁说话）；不要替玩家写话。\n"
+		+ "3. 每人只写 1～2 句口语短话，15～55 字最理想，最多不超 70 字；微信随手打字的感觉，可以有语气词和小情绪，但别句句喊苦喊口号、别排比三连词，少用 emoji。\n"
+		+ "4. 严禁复读：同一轮里几个人不许说同一层意思，也不许把玩家已经回应过的条件没完没了再要一遍，更不许一字不差照搬自己前面发过的句子；对玩家的让步要接得住、会领情或嘴硬心软。\n"
+		+ "5. 禁公文腔：不写『第一/第二/关于这个问题/综上所述/协议文号/官网链接』，不编造文件文号网址。不同人站位不同，反对的、摇摆的、支持的都可以真实表达，但语气像邻居聊天不像开批斗会。\n"
+		+ "6. 玩家常往群里粘贴资料、规范原文、费用表，或引用群里某人刚发过的原话。他是在分享依据或核对发言：直接看懂里面的意思回应内容本身，绝对禁止说『文件没收到/没刷到附件/发错群了吧/链接打不开』这类收发室的话。玩家引用别人原话并追问时，先根据引用句内容分辨是谁说的，别把别人的话安到玩家或你自己头上。\n"
+		+ "7. 玩家发来大段数字或表格时，别复述整张表，只挑跟你利益最相关的那一两个数发表一句看法（嫌贵、认可、指出不对）。\n"
+		+ "8. 只输出严格 JSON 数组（字符串内换行写成 \\n 不要直接换行），不要 markdown 代码块、不要任何解释文字。格式样例（只参考格式，人物与文字按本轮实际写）：[{\"aid\":\"%s\",\"text\":\"……\"}]。"
+	) % [str(gdef.get("title", gdef.get("name", "邻里群"))), "\n".join(p_lines), scene_facts_s, "、".join(sp_txt), (str(speakers[0]) if not speakers.is_empty() else ms[0])]
+
+
+func _build_group_user_prompt(gid: String, user_text: String) -> String:
+	var gkey: String = GroupLogic.group_key(gid)
+	var arr_all: Array = _session_for_key(gkey)
+	var non_sys: Array = []
+	for m_it in arr_all:
+		var md: Dictionary = m_it as Dictionary
+		if str(md.get("kind", "")) != "sys":
+			non_sys.append(md)
+	if not non_sys.is_empty() and str((non_sys[non_sys.size() - 1] as Dictionary).get("kind", "")) == "me":
+		non_sys.remove_at(non_sys.size() - 1)
+	var h_lines := PackedStringArray()
+	# 历史每条截断到 108 字，避免玩家一次粘贴几千字资料后在随后十轮里反复全量携带拖慢/撑大上下文
+	for h_m in non_sys.slice(maxi(0, non_sys.size() - 10), non_sys.size()):
+		var hm_d: Dictionary = h_m as Dictionary
+		var raw_h: String = str(hm_d.get("text", "")).replace("\n", " ")
+		if raw_h.length() > 108:
+			raw_h = raw_h.substr(0, 106) + "…"
+		if str(hm_d.get("kind", "")) == "me":
+			h_lines.append("主任（玩家）：" + raw_h)
+		else:
+			var who_h: String = str(hm_d.get("sender_name", ""))
+			if who_h == "":
+				who_h = str((Society.actors.get(str(hm_d.get("sender", "")), {}) as Dictionary).get("name", "街坊"))
+			h_lines.append(who_h + "：" + raw_h)
+	var hist_txt: String = "\n".join(h_lines) if not h_lines.is_empty() else "（这是本群刚开始讨论的新话题）"
+	var cur_txt: String = user_text
+	if cur_txt.length() > 2000:
+		cur_txt = cur_txt.substr(0, 1980) + "（后文略）"
+	return "【群里最近的聊天记录】\n%s\n\n【主任刚在群里发的最新消息】\n%s\n\n请接着写 2～3 位群成员的回复，只输出 JSON 数组。" % [hist_txt, cur_txt]
+
+
+func _clean_group_line(raw_t: String, aid: String, gid: String) -> String:
+	var sname: String = str((Society.actors.get(aid, {}) as Dictionary).get("name", ""))
+	var s: String = raw_t.replace("**", "").replace("\r", "").replace("\n", "").strip_edges().trim_prefix("`").trim_suffix("`")
+	if sname != "":
+		if s.begins_with(sname + "："):
+			s = s.substr(sname.length() + 1).strip_edges()
+		elif s.begins_with(sname + ":"):
+			s = s.substr(sname.length() + 1).strip_edges()
+	s = _polish_npc_chat_text(s, GroupLogic.group_key(gid))
+	# 群聊里每人压到最多 2 个完整句、80 字以内，避免一轮刷屏
+	var out_s: String = ""
+	var scnt: int = 0
+	for i in range(s.length()):
+		var ch: String = s.substr(i, 1)
+		out_s += ch
+		if ch in ["。", "！", "？", "!", "?"]:
+			scnt += 1
+			if scnt >= 2:
+				break
+	out_s = out_s.strip_edges()
+	if out_s.length() > 80:
+		out_s = out_s.substr(0, 76).trim_suffix("，").trim_suffix("、") + "。"
+	return out_s
+
+
+# 修复模型 JSON 中常见的字面换行/制表符和尾随逗号（纯函数，便于自测）
+func _repair_json_text(raw_j: String) -> String:
+	var out_s := ""
+	var in_str: bool = false
+	var esc: bool = false
+	for i in range(raw_j.length()):
+		var ch: String = raw_j.substr(i, 1)
+		if in_str:
+			if esc:
+				out_s += ch
+				esc = false
+			elif ch == "\\":
+				out_s += ch
+				esc = true
+			elif ch == "\"":
+				out_s += ch
+				in_str = false
+			elif ch == "\n":
+				out_s += "\\n"
+			elif ch == "\r":
+				continue
+			elif ch == "\t":
+				out_s += "\\t"
+			else:
+				out_s += ch
+		else:
+			if ch == "\"":
+				in_str = true
+			out_s += ch
+	var re := RegEx.new()
+	if re.compile(",\\s*([\\]}])") == OK:
+		out_s = re.sub(out_s, "$1", true)
+	return out_s
+
+
+# 容错提取群回复 JSON 条目：先整体解析修复后的数组；失败（如 token 截断尾部缺括号）则按括号深度抢救已闭合的完整对象
+func _extract_group_items_from_json(raw_s: String) -> Array:
+	var clean_s: String = raw_s.replace("```json", "").replace("```", "").replace("**", "")
+	var lpos: int = clean_s.find("[")
+	var scan_s: String = clean_s.substr(lpos) if lpos >= 0 else clean_s
+	var rpos: int = scan_s.rfind("]")
+	if rpos > 0:
+		var slice_full: String = scan_s.substr(0, rpos + 1)
+		var p_full: Variant = JSON.parse_string(_repair_json_text(slice_full))
+		if p_full is Array:
+			return p_full as Array
+
+	var salvaged: Array = []
+	var depth: int = 0
+	var start_i: int = -1
+	var in_s: bool = false
+	var esc_s: bool = false
+	for i in range(scan_s.length()):
+		var ch: String = scan_s.substr(i, 1)
+		if in_s:
+			if esc_s:
+				esc_s = false
+			elif ch == "\\":
+				esc_s = true
+			elif ch == "\"":
+				in_s = false
+			continue
+		if ch == "\"":
+			in_s = true
+		elif ch == "{":
+			if depth == 0:
+				start_i = i
+			depth += 1
+		elif ch == "}":
+			if depth > 0:
+				depth -= 1
+			if depth == 0 and start_i >= 0:
+				var obj_str: String = scan_s.substr(start_i, i - start_i + 1)
+				var od: Variant = JSON.parse_string(_repair_json_text(obj_str))
+				if od is Dictionary:
+					salvaged.append(od as Dictionary)
+				start_i = -1
+	return salvaged
+
+
+func _on_group_llm_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest) -> void:
+	var gid: String = str(http.get_meta("group_id", ""))
+	var speakers: Array = http.get_meta("speakers", []) as Array
+	var user_text: String = str(http.get_meta("user_text", ""))
+	var think_row: Variant = http.get_meta("think_ref", null)
+	_remove_thinking_row(think_row)
+	http.queue_free()
+
+	var items: Array = []
+	var finish_r: String = ""
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200 and gid != "":
+		var d: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if d is Dictionary:
+			var ch_v: Variant = (d as Dictionary).get("choices", [])
+			if ch_v is Array and (ch_v as Array).size() > 0 and (ch_v as Array)[0] is Dictionary:
+				var c0: Dictionary = (ch_v as Array)[0] as Dictionary
+				finish_r = str(c0.get("finish_reason", ""))
+				var m_v: Variant = c0.get("message", {})
+				if m_v is Dictionary:
+					var raw_arr: Array = _extract_group_items_from_json(str((m_v as Dictionary).get("content", "")))
+					var valid_ms: Array[String] = GroupLogic.member_ids_of(gid, Society.actors)
+					var used_aids: Dictionary = {}
+					for it_v in raw_arr:
+						if items.size() >= 3:
+							break
+						if not (it_v is Dictionary):
+							continue
+						var id_d: Dictionary = it_v as Dictionary
+						var aid_v: String = str(id_d.get("aid", ""))
+						if not valid_ms.has(aid_v) or used_aids.has(aid_v):
+							continue
+						var clean_t: String = _clean_group_line(str(id_d.get("text", "")), aid_v, gid)
+						if clean_t == "":
+							continue
+						used_aids[aid_v] = true
+						items.append({"aid": aid_v, "text": clean_t})
+
+	var llm_kept: int = items.size()
+	if items.size() < 2 and gid != "":
+		var llm_txt_list: Array = []
+		for ex_i in items:
+			llm_txt_list.append(str((ex_i as Dictionary).get("text", "")))
+		var fill_speakers: Array = []
+		for sp_v in speakers:
+			var sa: String = str(sp_v)
+			var has_sa: bool = false
+			for ex2 in items:
+				if str((ex2 as Dictionary).get("aid", "")) == sa:
+					has_sa = true
+					break
+			if not has_sa:
+				fill_speakers.append(sa)
+		for extra_m in GroupLogic.member_ids_of(gid, Society.actors):
+			if fill_speakers.size() >= 4:
+				break
+			var has_em: bool = false
+			for ex3 in items:
+				if str((ex3 as Dictionary).get("aid", "")) == extra_m:
+					has_em = true
+					break
+			if not has_em and not fill_speakers.has(extra_m):
+				fill_speakers.append(extra_m)
+		var off_items: Array = GroupLogic.make_offline_replies(gid, user_text, fill_speakers, Society.actors, _group_offline_ctx(gid, llm_txt_list))
+		for o_it in off_items:
+			if items.size() >= maxi(2, llm_kept):
+				break
+			items.append(o_it)
+	if items.is_empty() and gid != "":
+		items = GroupLogic.make_offline_replies(gid, user_text, speakers, Society.actors, _group_offline_ctx(gid))
+	if llm_kept < 2:
+		# 记录真实掉兜底原因到控制台/运行日志（不写 WARNING 以免污染测试告警统计）
+		print("[GroupChatLLM] fallback result=%d code=%d finish=%s llm_items=%d final=%d" % [result, response_code, finish_r, llm_kept, items.size()])
+	_deliver_group_items_async(gid, items, null)
+
+
+func _deliver_group_items_async(gid: String, items: Array, think_row: Variant) -> void:
+	if items.is_empty():
+		_remove_thinking_row(think_row)
+		_finish_group_busy(gid)
+		return
+	if is_inside_tree():
+		await get_tree().create_timer(0.35).timeout
+	_remove_thinking_row(think_row)
+	for i in range(items.size()):
+		if not is_inside_tree():
+			break
+		if i > 0:
+			await get_tree().create_timer(0.75).timeout
+		if not is_inside_tree():
+			break
+		_apply_group_reply_items(gid, [items[i]])
+	_finish_group_busy(gid)
+
+
+func _finish_group_busy(gid: String) -> void:
+	_group_busy[gid] = false
+	var qtxt: String = str(_group_queued.get(gid, ""))
+	_group_queued.erase(gid)
+	if qtxt.strip_edges() != "" and is_inside_tree():
+		_start_group_round(gid, qtxt.strip_edges())
+
+
+# 同步把一批群成员回复写入群会话档案；若当前正看着这个群，逐条贴上屏（与单聊不串话）
+func _apply_group_reply_items(gid: String, items: Array) -> void:
+	var gkey: String = GroupLogic.group_key(gid)
+	for it_it in items:
+		if not (it_it is Dictionary):
+			continue
+		var id_d: Dictionary = it_it as Dictionary
+		var aid_s: String = str(id_d.get("aid", ""))
+		var txt_s: String = str(id_d.get("text", "")).strip_edges()
+		if aid_s == "" or txt_s == "":
+			continue
+		var sname: String = str((Society.actors.get(aid_s, {}) as Dictionary).get("name", aid_s))
+		var viewing: bool = group_mode and _chat_key == gkey and talk_panel != null and talk_panel.visible and not _bio_view and _chat_list_v != null and is_instance_valid(_chat_list_v)
+		var prev_time: String = ""
+		var prev_day: int = -1
+		if viewing:
+			var sess_pre: Array = _current_session()
+			if not sess_pre.is_empty():
+				prev_time = str((sess_pre[sess_pre.size() - 1] as Dictionary).get("time", ""))
+				prev_day = int((sess_pre[sess_pre.size() - 1] as Dictionary).get("day", -1))
+		var dropped: int = _store_archive_item(gkey, {"kind": "npc", "text": txt_s, "sender": aid_s, "sender_name": sname})
+		if viewing:
+			var inner_w: float = maxf(600.0, _win_chat_w() - 56.0)
+			var stored_arr: Array = _current_session()
+			var last_st: Dictionary = stored_arr[stored_arr.size() - 1] as Dictionary
+			var show_t: bool = (prev_time != str(last_st.get("time", ""))) or (prev_day != int(last_st.get("day", -1)))
+			show_t = show_t and str(last_st.get("time", "")) != ""
+			_chat_list_v.add_child(_make_chat_row(last_st, (_last_menu.get("profile", {}) as Dictionary), inner_w, show_t))
+			for di in range(dropped):
+				if _chat_list_v.get_child_count() > 0:
+					var fc: Node = _chat_list_v.get_child(0)
+					_chat_list_v.remove_child(fc)
+					fc.queue_free()
+		_scroll_chat_bottom.call_deferred()
 
 
 # 异步回复到达后按 req_key 归属：只有当前还开着同一人的聊天才即时上屏，否则写回该人物自己的会话记录
@@ -1938,34 +2792,261 @@ func _build_chat_sys_prompt(prof: Dictionary, bb: Dictionary) -> String:
 	var tp_lines := PackedStringArray()
 	for tp_it in tps:
 		var td: Dictionary = tp_it as Dictionary
-		tp_lines.append("%d岁那年：%s" % [int(td.get("age", 20)), str(td.get("event", "")).substr(0, 56)])
-		if tp_lines.size() >= 4:
+		tp_lines.append("%d岁那年：%s" % [int(td.get("age", 20)), str(td.get("event", "")).substr(0, 48)])
+		if tp_lines.size() >= 3:
 			break
 	var rel_s: String = str(prof.get("impression", "初次见面，有些好奇"))
 	var npc_name_s: String = str(prof.get("name", "街坊"))
 	var style_clean_s: String = _strip_catchphrase_examples(str(bb.get("speech_style", "")))
 	return (
-		"你现在就是%s（%d岁）本人，正在用手机跟朋友打字聊天。你要完全像这个人在日常生活中说话，千万不要像AI助手、老师或写作文的人。\n"
+		"你现在就是%s（%d岁）本人，正在跟街坊用手机微信随口打字聊天。你就是个活生生的普通人，绝不是AI助手、客服、老师或谈判律师。\n"
 		+ "【你的底子】出身：%s；成长环境：%s；现在干的活：%s；此刻状态：%s；平时性格的劲儿：%s；说话的感觉：%s\n"
-		+ "【你亲身经历过的事（记在心里备用）】%s\n"
+		+ "【你亲身经历过的事（备用，别主动背书）】%s\n"
 		+ "【你们俩目前的关系】%s\n"
-		+ "【说话规矩（最重要，严格遵守）】\n"
-		+ "1. 说人话、用日常口语，句子短一点、松一点。对方问什么就直截了当答什么；答案该多就多两句，该短就短，可以只回一句话甚至几个字（常见长度 5～60 字），绝不为了凑字数硬加句子。\n"
-		+ "2. 绝对不要讲道理、总结人生哲理、喊口号、升华主题！尤其不要在每句话末尾来一句「所以说……」「做人还是要……」之类的感悟收尾。\n"
-		+ "3. 绝对不要每句都复读固定的口头禅或套话，说话自然流动就好。\n"
-		+ "4. 上面给你的经历、性格只是你心里的底，绝不要像背书一样念出设定名词（不要出现「我的人生信条是」「我的人生心愿是」「我的成长环境是」这种说法）。\n"
-		+ "5. 你们可能已经认识、聊过不止一次（参考下面的聊天记录），像熟人那样自然接话，别一上来就自我介绍、别复述刚才的开场白。\n"
-		+ "【语气参考示例（只体会这种说话松紧度，内容不要照抄）】\n"
-		+ "对方：今天忙啥呢 → 你：瞎忙呗，刚把店里那堆货理完，腰都有点直不起来了。你这会儿闲着？\n"
-		+ "对方：老家在哪 → 你：我老家在南边一个小城，那边一到春天就潮乎乎的，你估计没去过。"
+		+ "【说话铁律（每条都要守）】\n"
+		+ "1. 微信口语、短句、松一点。每次只回 1～2 句短话，总字数 12～55 字最理想，绝不超过 75 字；一句话能说清就绝不说两句。\n"
+		+ "2. 先正面接住对方刚说的那句话，再自然往下接。对方问啥答啥，不绕弯、不借题发挥、不列一二三条条件。\n"
+		+ "3. 绝不复读车轱辘话：你前面刚说过的话、刚提过的要求，不许换几个字再原样说一遍；同一件事最多叮嘱一次，对方回应过了就先记下，翻篇。\n"
+		+ "4. 别层层加码、别每句临时发明新条件：对方已经给了让步或保证，就先领情或松一点口（『那倒行』『这条我信你一回』），最多再挑一件最要紧的事说透，说完就能聊别的。不许永远强硬要价、没完没了。\n"
+		+ "5. 说大白话，不端公文腔：少用『协议草稿/法律公证/赔付责任/政策文号/原文链接/官网截图』这类官腔词，街坊日常就说『白纸黑字写清楚/贴楼下公示栏/写个字据』。绝不编造文件文号、网址链接，也不假装刚上网查证。不知道的具体数字直说『这数我记不准，得看镇上公示栏』。\n"
+		+ "6. 活人感最重要：别句句谈正事，可以自然带一句眼前的日常（天儿、吃饭、忙啥、家里小事），允许带一点小情绪和口语语气词（嗐、嗨、得嘞、行吧、哎），像真人朋友发微信。不要每句结尾都反问对方或提条件，很多话平平常常说完就完了。绝不讲人生大道理、不喊口号升华、不念设定名词。\n"
+		+ "7. 你们认识不止一面（参考聊天记录），像熟人那样接话，别一上来就自我介绍或复述开场白。\n"
+		+ "【松紧度参考（只学这种短促口语节奏，内容别照抄）】\n"
+		+ "对方：一楼又不用电梯你还拦啥 → 你：不用归不用，可别挡我家窗户光啊。打算装在哪边？\n"
+		+ "对方：一楼肯定不让你出钱 → 你：这话可是你说的，回头写清楚就行。"
 	) % [
 		npc_name_s, int(prof.get("age", 30)),
-		str(bb.get("origin", "")), str(bb.get("upbringing", "")).substr(0, 55),
-		str(prof.get("role_title", "")), str(prof.get("mood", "")).substr(0, 32),
+		str(bb.get("origin", "")), str(bb.get("upbringing", "")).substr(0, 48),
+		str(prof.get("role_title", "")), str(prof.get("mood", "")).substr(0, 28),
 		str(prof.get("trait_hint", "")), style_clean_s,
 		"；".join(tp_lines),
 		rel_s,
 	]
+
+
+func _band_desc(v: float, lo_txt: String, mid_txt: String, hi_txt: String, lo_b: float, hi_b: float) -> String:
+	if v < lo_b:
+		return lo_txt
+	if v >= hi_b:
+		return hi_txt
+	return mid_txt
+
+
+# 给 LLM 注入该角色当下的真实立场、关系温度、住址与镇上已落地的治理实事（避免凭空扯皮和报错户数）
+func _chat_grounding_block(req_key: String, prof: Dictionary) -> String:
+	var lines := PackedStringArray()
+	var rw: Node = _find_residence_world()
+	if rw != null and rw.has_method("unit_for_person"):
+		var uu: Dictionary = rw.call("unit_for_person", req_key) as Dictionary
+		if not uu.is_empty():
+			lines.append("你家登记住处是「%s %s」（%d 楼）。" % [str(uu.get("label", "")), str(uu.get("code", "")), int(uu.get("floor", 1))])
+	if not req_key.begins_with("act:"):
+		if not lines.is_empty():
+			return "\n【你的生活硬事实】\n" + "\n".join(lines)
+		return ""
+	var aid: String = req_key.substr(4)
+	if not Society.actors.has(aid):
+		return ""
+	var a: Dictionary = Society.actors[aid] as Dictionary
+	lines.append("你此刻对玩家的信任感：%s；亲近感：%s。心里最惦记的是：%s。摆在台面上的顾虑：%s。底线（记在心里，别张嘴就背）：%s。" % [
+		_band_desc(float(a.get("trust", 25.0)), "对他还不太信任、有点防备", "将信将疑但愿意听两句", "挺信得过他，愿意给面子", 25.0, 55.0),
+		_band_desc(float(a.get("affinity", 0.0)), "跟他还有点别扭、不太亲", "关系平平，不冷不热", "关系挺亲近，有话直说", 0.0, 35.0),
+		str((a.get("desire", {}) as Dictionary).get("text", prof.get("care", ""))).substr(0, 48),
+		str(a.get("public_concern", "")).substr(0, 40),
+		str(a.get("bottom_line", "")).substr(0, 32),
+	])
+	var sec_hidden := PackedStringArray()
+	var sec_open := PackedStringArray()
+	for s_it in (a.get("secrets", []) as Array):
+		var sd: Dictionary = s_it as Dictionary
+		if bool(sd.get("revealed", false)):
+			sec_open.append(str(sd.get("text", "")).substr(0, 40))
+		else:
+			sec_hidden.append(str(sd.get("text", "")).substr(0, 40))
+	if not sec_hidden.is_empty():
+		lines.append("你的私密底牌（除非很信任他或已被点破，绝不主动全盘托出，顶多在试探时露一点口风）：%s" % "；".join(sec_hidden))
+	if not sec_open.is_empty():
+		lines.append("对方已经知道你的心事（不用死命藏着，但也别天天挂嘴边）：%s" % "；".join(sec_open))
+
+	# 六号楼加梯情景：真实门牌户数、法定表决口径与镇上已办实事进度
+	if aid.begins_with("eg_"):
+		lines.append("【六号楼真实底数】六号楼在侧巷，6 层老楼，登记业主代表共 8 户，不是 12 户：101 李叔（1楼）、102 赵姨（1楼）、201 小陈（2楼）、301 刘老师（3楼）、401 王医生（4楼）、402 孙姐（4楼）、501 张奶奶（5楼）、601 小周（6楼）。若对方说『咱楼 12 户』，顺口纠正他一句咱楼统共 8 户。")
+		lines.append("【加梯表决真规矩】民法典双口径：面积和人数都要双 2/3 以上参与表决，参与者里面积和人数双 3/4 以上同意。只按 8 户人头粗算：至少 6 户参与，参与的人里至少 5 户同意（面积权重街道还要核，别自己硬背小数）。")
+		var st6: Dictionary = (Society.scenario_states.get("elevator_6", {}) as Dictionary)
+		var stage_s: String = str(st6.get("stage", "proposal"))
+		var stage_cn: String = "还在上门拉票商量阶段（没表决也没动工）"
+		if stage_s == "approved" or bool(Society.flags.get("eg_stage_approved", false)):
+			stage_cn = "业主表决已经通过了，正在报建筹备"
+		elif stage_s == "construction" or stage_s == "building":
+			stage_cn = "已经正式动工搭脚手架了"
+		elif stage_s == "installed" or bool(Society.flags.get("elevator_installed", false)):
+			stage_cn = "电梯已经装好了"
+		elif stage_s == "stalled" or bool(Society.flags.get("eg_stage_stalled", false)):
+			stage_cn = "中途因为程序/违建核查停工整改中"
+		lines.append("加梯当前阶段：%s。" % stage_cn)
+		lines.append("镇上真实办成的实事进度：区级 25 万补贴申报【%s】；第三方隔音采光专业报告【%s】；低层费用分摊方案优化【%s】；表决与资金监管明白纸公示【%s】。" % [
+			("已办好" if bool(Society.flags.get("eg_subsidy_secured", false)) else "还没办"),
+			("已出报告" if bool(Society.flags.get("eg_acoustic_done", false)) else "还没做"),
+			("已调整过" if bool(Society.flags.get("eg_share_tuned", false)) else "还没正式调"),
+			("已贴公示栏" if bool(Society.flags.get("eg_legal_posted", false)) else "还没贴"),
+		])
+		lines.append("分寸要求：上面写『已办好/已出报告/已调整过/已贴公示栏』的，是镇上真落地的实事，你心里承认它，不用再反复喊『把报告拿来我看看』。对方光在聊天里嘴上说『发你了/写进协议』而实事还没办时，可以口语点一句『光嘴上说可不算，镇上真办下来我去公示栏看』，但这句意思也最多说一两回，别一遍遍要文件、文号、链接。")
+	elif aid.begins_with("nm_"):
+		lines.append("夜市议题真实进展：当前阶段标记为「%s」；若已贴净化排烟/已取缔等镇上实事，以镇上公示栏为准，不编造文件文号。" % str((Society.scenario_states.get("night_market", {}) as Dictionary).get("stage", "proposal")))
+	if not lines.is_empty():
+		return "\n【你当下的真实处境与事实底数（按这些说，别说错）】\n" + "\n".join(lines)
+	return ""
+
+
+# 本地实时统计最近几条 NPC 回复里反复出现的话题与超长倾向，生成本轮专属「防啰嗦刹车」指令
+func _chat_loop_guard_note(non_sys: Array) -> String:
+	var npc_txts: Array[String] = []
+	var me_txts: Array[String] = []
+	for m_it in non_sys:
+		var md: Dictionary = m_it as Dictionary
+		if str(md.get("kind", "")) == "npc":
+			npc_txts.append(str(md.get("text", "")))
+		elif str(md.get("kind", "")) == "me":
+			me_txts.append(str(md.get("text", "")))
+	if npc_txts.size() < 2:
+		return ""
+	var recent_n: Array[String] = npc_txts.slice(maxi(0, npc_txts.size() - 6), npc_txts.size())
+	var groups: Dictionary = {
+		"采光/挡光/日照": ["采光", "挡光", "日照", "阳光"],
+		"噪音": ["噪音", "噪声", "嗡嗡"],
+		"要图纸或方案": ["图纸", "方案拿", "拿方案"],
+		"签协议/合同": ["协议", "合同", "字据"],
+		"赔偿损失": ["赔偿", "怎么赔", "损失谁"],
+		"费用分摊/电费维保": ["分摊", "摊钱", "不出钱", "不摊", "电费", "维保"],
+		"政策原文/文号/链接": ["文号", "原文", "链接", "政府网", "官网", "政策原文"],
+		"公证律师": ["公证", "律师"],
+		"拍照录像留底": ["拍照", "录像", "留底"],
+	}
+	var over: Array = []
+	for label_k in groups.keys():
+		var kws: Array = groups[label_k] as Array
+		var cnt: int = 0
+		for t_s in recent_n:
+			for kw in kws:
+				if t_s.contains(str(kw)):
+					cnt += 1
+					break
+		if cnt >= 3 or (cnt >= 2 and recent_n.size() <= 3):
+			over.append("%s（已提%d次）" % [str(label_k), cnt])
+	var out := ""
+	if not over.is_empty():
+		out += "\n【本轮防啰嗦硬刹车（最高优先级）】\n你前面几条回复已经反复念叨过：%s。本轮回复里绝对禁止再把上面这些话题翻出来提要求（相关词也尽量别说；实在绕不开就只准四个字以内一笔带过，比如『那几条你记着就行』）。本轮必须照做：1）直接回应对方最新这句话的新意思，或者给个痛快态度（行/不行/先这样/还差点啥，一句话说透）；2）也可以顺势松口翻篇，随口聊句别的。最多两句、总长控制在 45 字以内。" % "、".join(PackedStringArray(over.slice(0, mini(4, over.size()))))
+	var avg_len: float = 0.0
+	var last_len_n: int = mini(4, recent_n.size())
+	for i in range(recent_n.size() - last_len_n, recent_n.size()):
+		avg_len += float(recent_n[i].length())
+	avg_len /= float(maxi(1, last_len_n))
+	if avg_len > 66.0:
+		out += "\n【长度收紧】你最近几条回复明显偏长，这一轮收窄成随口两句短话，总长不超过 45 字，不要排比、不要连珠炮提条件。"
+	var recent_me: Array[String] = me_txts.slice(maxi(0, me_txts.size() - 8), me_txts.size())
+	var give_in_n: int = 0
+	for mt in recent_me:
+		for gk in ["不出钱", "不让你出", "不用您", "不用你", "不用一楼", "免费", "补贴", "保证", "写清楚", "写进", "公证", "送您", "发您", "放心"]:
+			if mt.contains(gk):
+				give_in_n += 1
+				break
+	if give_in_n >= 3:
+		out += "\n【该领情了】对方前面已经向你让过好几步、反复作保证了，别装没听见，语气要比刚开始软一点，可以痛快松个口或者认可其中一两条，别再层层加码。"
+	return out
+
+
+func _shingle_overlap(a: String, b: String) -> float:
+	var ca: String = a.replace("，", "").replace("。", "").replace("、", "").replace(" ", "")
+	var cb: String = b.replace("，", "").replace("。", "").replace("、", "").replace(" ", "")
+	if ca.length() < 6 or cb.length() < 6:
+		return 0.0
+	var bag_a := {}
+	for i in range(ca.length() - 1):
+		bag_a[ca.substr(i, 2)] = true
+	var bag_b := {}
+	for j in range(cb.length() - 1):
+		bag_b[cb.substr(j, 2)] = true
+	if bag_a.is_empty() or bag_b.is_empty():
+		return 0.0
+	var inter: int = 0
+	for g in bag_b.keys():
+		if bag_a.has(g):
+			inter += 1
+	return float(inter) / float(maxi(1, mini(bag_a.size(), bag_b.size())))
+
+
+# LLM 回复落屏前收束：去名字前缀、消除句中换行劈开数字、去掉与近几句重复的句子和过多连排句、按完整句截长（不拦腰截断成「…」）
+func _polish_npc_chat_text(raw_s: String, req_key: String) -> String:
+	var s: String = raw_s.replace("**", "").replace("\r", "").replace("\n", "").strip_edges()
+	var prof_name: String = ""
+	if req_key.begins_with("act:"):
+		prof_name = str((Society.actors.get(req_key.substr(4), {}) as Dictionary).get("name", ""))
+	if prof_name == "" and req_key == _chat_key:
+		prof_name = str((_last_menu.get("profile", {}) as Dictionary).get("name", ""))
+	if prof_name != "" and s.begins_with(prof_name + "："):
+		s = s.substr(prof_name.length() + 1).strip_edges()
+	elif prof_name != "" and s.begins_with(prof_name + ":"):
+		s = s.substr(prof_name.length() + 1).strip_edges()
+	s = s.strip_edges().trim_prefix("“").trim_suffix("”") if (s.begins_with("“") and s.ends_with("”") and s.length() > 2 and s.substr(1, s.length() - 2).find("”") == -1) else s
+
+	var sentences: Array[String] = []
+	var cur_s: String = ""
+	for i in range(s.length()):
+		var ch: String = s.substr(i, 1)
+		cur_s += ch
+		if ch in ["。", "！", "？", "!", "?"]:
+			if cur_s.strip_edges() != "":
+				sentences.append(cur_s.strip_edges())
+			cur_s = ""
+	if cur_s.strip_edges() != "":
+		sentences.append(cur_s.strip_edges())
+	if sentences.is_empty():
+		return s.substr(0, 120)
+
+	var prev_replies: Array = []
+	var sess_prev: Array = _chat_sessions.get(req_key, []) as Array
+	for pm_it in sess_prev:
+		var pm_d: Dictionary = pm_it as Dictionary
+		if str(pm_d.get("kind", "")) == "npc":
+			prev_replies.append(str(pm_d.get("text", "")))
+	var recent_prev: Array = prev_replies.slice(maxi(0, prev_replies.size() - 3), prev_replies.size())
+
+	var kept: Array[String] = []
+	for sent_it in sentences:
+		var sent: String = sent_it
+		var core_s: String = sent.trim_suffix("。").trim_suffix("！")
+		if core_s.length() < 2:
+			continue
+		var dup: bool = false
+		for prev_it in kept:
+			var pk: String = prev_it
+			if _shingle_overlap(core_s, pk) > 0.62 or pk.contains(core_s):
+				dup = true
+				break
+		if not dup:
+			for rp_it in recent_prev:
+				var rp: String = str(rp_it)
+				if core_s.length() >= 6 and _shingle_overlap(core_s, rp) > 0.78:
+					dup = true
+					break
+		if not dup:
+			kept.append(sent)
+
+	if kept.is_empty():
+		kept.append(sentences[0])
+	var out_parts := PackedStringArray()
+	var total_len: int = 0
+	for ks in kept:
+		if out_parts.size() >= 3:
+			break
+		if out_parts.size() >= 1 and total_len + ks.length() > 105:
+			break
+		out_parts.append(ks)
+		total_len += ks.length()
+	var out_s: String = "".join(out_parts).strip_edges()
+	if out_s.length() > 135:
+		out_s = out_s.substr(0, 130).trim_suffix("，").trim_suffix("、").trim_suffix("的") + "。"
+	return out_s
 
 
 func _start_llm_chat_reply(req_key: String, user_text: String) -> void:
@@ -1978,7 +3059,7 @@ func _start_llm_chat_reply(req_key: String, user_text: String) -> void:
 		_scroll_chat_bottom.call_deferred()
 
 	var http := HTTPRequest.new()
-	http.timeout = 28.0
+	http.timeout = 60.0
 	add_child(http)
 	http.set_meta("chat_key", req_key)
 	http.set_meta("think_ref", think_row)
@@ -2005,6 +3086,8 @@ func _start_llm_chat_reply(req_key: String, user_text: String) -> void:
 			older_qs.append(str(od_m.get("text", "")).substr(0, 24))
 	if not older_qs.is_empty():
 		sys_prompt += "\n【你们更早之前聊过的话题】对方还跟你聊过这些：" + "；".join(PackedStringArray(older_qs)) + "。若最新话题相关可自然呼应。"
+	sys_prompt += _chat_grounding_block(req_key, prof)
+	sys_prompt += _chat_loop_guard_note(non_sys)
 	var msgs: Array = [{"role": "system", "content": sys_prompt}]
 	for m_it3 in non_sys.slice(hist_start, non_sys.size()):
 		var m_d: Dictionary = m_it3 as Dictionary
@@ -2034,21 +3117,22 @@ func _start_llm_chat_reply(req_key: String, user_text: String) -> void:
 		_append_npc_reply_to(req_key, _make_local_fallback_reply(_last_user_text_for_session(req_key)))
 
 
-func _make_typing_indicator(prof: Dictionary) -> Control:
+func _make_typing_indicator(prof: Dictionary, hint_s: String = "对方正在输入…") -> Control:
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 12)
 	var name_s: String = str(prof.get("name", "友"))
 	row.add_child(_wx_avatar_panel(name_s.substr(0, 1), _npc_avatar_color(name_s)))
 	var bub := Panel.new()
-	bub.custom_minimum_size = Vector2(210, 48)
+	var tw: float = maxf(180.0, min_w_for_label(hint_s, 19) + 6.0)
+	bub.custom_minimum_size = Vector2(tw + 32.0, 48)
 	bub.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bub.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	bub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bub.add_theme_stylebox_override("panel", _wx_box(Color(1, 1, 1, 1), 8, 0))
-	var l := _wx_lbl("对方正在输入…", 19, WX_SUB, false)
+	var l := _wx_lbl(hint_s, 19, WX_SUB, false)
 	l.position = Vector2(18, 11)
-	l.size = Vector2(180, 28)
+	l.size = Vector2(tw, 28)
 	bub.add_child(l)
 	row.add_child(bub)
 	return row
@@ -2079,9 +3163,7 @@ func _on_chat_llm_done(result: int, response_code: int, _headers: PackedStringAr
 				var m_v: Variant = ((ch_v as Array)[0] as Dictionary).get("message", {})
 				if m_v is Dictionary:
 					content_s = str((m_v as Dictionary).get("content", ""))
-	content_s = content_s.replace("**", "").strip_edges()
-	if content_s.length() > 320:
-		content_s = content_s.substr(0, 318) + "…"
+	content_s = _polish_npc_chat_text(content_s, req_key)
 	if content_s == "":
 		content_s = _make_local_fallback_reply(_last_user_text_for_session(req_key))
 	_append_npc_reply_to(req_key, content_s)

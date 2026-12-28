@@ -25,6 +25,7 @@
 - `society/player_arc/`（第四层·玩家弧光，Agent D 目录）
 - `society/scenarios/`（情景数据插件目录：**每个新情景一个独立 `.gd` 文件实现 `scenario_spec()`**，多 Agent 新增文件零共享清单修改）
 - `society/bridge/`、`society/ui/`（3D 实景与表现层，与纯逻辑隔离）
+- `residence/`（住所系统：`building_registry.gd` 纯数据注册表 + `resident_homes.json` 离线分配表 + `residence_world.gd` 3D 六号楼/门阶/门牌池/单元坐标；住户门牌在 `life.home_door`，柜台工位 `home` 不覆盖；**禁止恢复全街进屋人数硬上限**，门口唤人禁用会钳回主街 ±6.15m 的 `_find_free_spot`）
 
 详细 Schema、接口签名与新增内容步骤见 **`society/AGENTS.md`**。
 

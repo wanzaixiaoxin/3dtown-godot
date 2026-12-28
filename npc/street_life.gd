@@ -90,11 +90,11 @@ static func choose_task(h: Dictionary, time_preset: String, shops: Array, humans
 
 	# 居民与店主：夜晚大幅倾向回家进屋休息（店主收工晚一些）
 	if night:
-		if kind == KIND_KEEPER and rng.randf() < 0.65:
-			return {"kind": "stroll_view", "pos": life.get("home_door", Vector2.ZERO), "shop": -1, "target_id": -1, "dur": 5.0, "prop": "", "bubble": "打烊了，出去走走透口气"}
-		var p_home: float = 0.72 if kind == KIND_RESIDENT else 0.58
+		if kind == KIND_KEEPER and rng.randf() < 0.22:
+			return {"kind": "stroll_view", "pos": life.get("home_door", Vector2.ZERO), "shop": -1, "target_id": -1, "dur": 5.0, "prop": "", "bubble": "打烊了，在门口透口气就回"}
+		var p_home: float = 0.94 if kind == KIND_RESIDENT else 0.86
 		if rng.randf() < p_home:
-			return {"kind": "enter_home", "pos": life.get("home_door", Vector2.ZERO), "shop": -1, "target_id": -1, "dur": rng.randf_range(26.0, 48.0), "prop": "", "bubble": "回家了，明儿见"}
+			return {"kind": "enter_home", "pos": life.get("home_door", Vector2.ZERO), "shop": -1, "target_id": -1, "dur": rng.randf_range(95.0, 170.0), "prop": "", "bubble": "夜深了，回家睡觉"}
 
 	# 店主白天偶尔去隔壁买茶/串门（由 npc.gd 控制同时外出店主数量）
 	if kind == KIND_KEEPER:

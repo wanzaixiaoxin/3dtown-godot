@@ -11,6 +11,7 @@ var anim_map: Dictionary = {}
 var label: Label3D = null
 
 var home_pos: Vector3 = Vector3.ZERO
+var indoors_hidden: bool = false
 var seat_pos: Vector3 = Vector3.ZERO
 var wander_target: Vector3 = Vector3.ZERO
 var has_wander: bool = false
